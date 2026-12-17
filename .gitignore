@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Django
+db.sqlite3
+*.sqlite3
+media/
+staticfiles/
+
+# Node/Angular
+node_modules/
+dist/
+.angular/
+coverage/
+
+# Playwright/test artifacts
+test-results/
+playwright-report/
+.playwright-mcp/
+
+# OS/IDE
+.DS_Store
+.vscode/
+.idea/
+*.log
+
+# Local temp
+/tmp/
+
+# Tauri/Rust
+desktop/src-tauri/target/
+target/

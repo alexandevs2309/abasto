@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  foundation-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate required docs exist
+        run: |
+          set -euo pipefail
+          required=(
+            AGENTS.md
+            README.md
+            docs/PRODUCT_VISION.md
+            docs/PRODUCT_REQUIREMENTS.md
+            docs/SYSTEM_ARCHITECTURE.md
+            docs/DOMAIN_MODEL.md
+            docs/DATABASE_DESIGN.md
+            docs/OFFLINE_FIRST_ARCHITECTURE.md
+            docs/SYNC_PROTOCOL.md
+            docs/SECURITY_ARCHITECTURE.md
+            docs/DOMINICAN_FISCAL_ARCHITECTURE.md
+            docs/HARDWARE_ARCHITECTURE.md
+            docs/API_STRATEGY.md
+            docs/TEST_STRATEGY.md
+            docs/DEPLOYMENT_STRATEGY.md
+            docs/ROADMAP.md
+            docs/DECISION_LOG.md
+            docs/risks/INITIAL_RISK_REGISTER.md
+            docs/reports/FASE_0_EXPEDIENTE.md
+          )
+          for f in "${required[@]}"; do
+            test -f "$f" || (echo "Missing: $f" && exit 1)
+          done
+          echo "All required foundation documents are present."
+
+  backend-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements/dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements/dev.txt
+
+      - name: Django check
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+        run: python manage.py check
+
+      - name: Run tests (SQLite baseline)
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+        run: pytest -q
+
+  backend-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: colmadoos_test
+          POSTGRES_USER: colmadoos
+          POSTGRES_PASSWORD: colmadoos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U colmadoos -d colmadoos_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: colmadoos_test
+      DB_USER: colmadoos
+      DB_PASSWORD: colmadoos
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      TEST_POSTGRES: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements/dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements/dev.txt
+
+      - name: Django check (PostgreSQL)
+        run: python manage.py check
+
+      - name: Migrate (PostgreSQL)
+        run: python manage.py migrate --noinput
+
+      - name: Run full suite (PostgreSQL)
+        run: pytest -q
+
+      - name: Run PostgreSQL concurrency tests explicitly
+        run: pytest -q tests/test_concurrency_postgres.py

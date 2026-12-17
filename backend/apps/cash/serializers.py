@@ -1,0 +1,45 @@
+from rest_framework import serializers
+from .models import Terminal, CashRegister, CashSession, CashMovement
+
+
+class TerminalSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Terminal
+        fields = ['id', 'company', 'branch', 'code', 'name', 'is_active', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+
+class CashRegisterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CashRegister
+        fields = ['id', 'company', 'branch', 'terminal', 'name', 'is_active', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+
+class CashMovementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CashMovement
+        fields = ['id', 'company', 'branch', 'session', 'movement_type', 'amount', 'reason', 'reference_type', 'reference_id', 'created_at']
+        read_only_fields = ['id', 'created_at', 'reference_type', 'reference_id']
+
+
+class CashSessionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CashSession
+        fields = [
+            'id', 'company', 'branch', 'cash_register', 'opened_by', 'closed_by', 'status',
+            'opening_amount', 'expected_amount', 'counted_amount', 'difference_amount',
+            'opened_at', 'closed_at', 'note'
+        ]
+        read_only_fields = ['id', 'opened_by', 'closed_by', 'status', 'expected_amount', 'counted_amount', 'difference_amount', 'opened_at', 'closed_at']
+
+
+class OpenCashSessionSerializer(serializers.Serializer):
+    cash_register = serializers.UUIDField()
+    opening_amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
+    note = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class CloseCashSessionSerializer(serializers.Serializer):
+    counted_amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
+    note = serializers.CharField(required=False, allow_blank=True, default='')

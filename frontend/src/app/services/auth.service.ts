@@ -1,0 +1,88 @@
+import { Injectable, signal } from '@angular/core';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { tap } from 'rxjs';
+
+export interface Membership { company_id: string; company_name: string; role: string; branch_id: string | null; branch_name?: string | null; }
+export interface MeResponse { user: { id: string; username: string; email: string; first_name?: string; last_name?: string }; memberships: Membership[]; capabilities?: string[]; }
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  readonly apiBase = 'http://127.0.0.1:8000/api/v1';
+  readonly token = signal<string>(localStorage.getItem('colmado_token') || '');
+  readonly me = signal<MeResponse | null>(null);
+  readonly capabilities = signal<string[]>([]);
+  readonly companyId = signal<string>(localStorage.getItem('colmado_company') || '');
+  readonly branchId = signal<string>(localStorage.getItem('colmado_branch') || '');
+  readonly terminalId = signal<string>(localStorage.getItem('colmado_terminal') || '');
+  readonly cashRegisterId = signal<string>(localStorage.getItem('colmado_register') || '');
+  readonly cashSessionId = signal<string>(localStorage.getItem('colmado_session') || '');
+  readonly terminalName = signal<string>(localStorage.getItem('colmado_terminal_name') || '');
+  readonly cashRegisterName = signal<string>(localStorage.getItem('colmado_register_name') || '');
+
+  constructor(private http: HttpClient) {}
+
+  get isAuthenticated() { return !!this.token(); }
+
+  headers() { return { headers: new HttpHeaders({ Authorization: `Token ${this.token()}` }) }; }
+
+  login(username: string, password: string) {
+    return this.http.post<any>(`${this.apiBase}/auth/login/`, { username, password }).pipe(
+      tap((r) => {
+        this.token.set(r.token);
+        localStorage.setItem('colmado_token', r.token);
+        const me: MeResponse = { user: r.user, memberships: r.memberships || [], capabilities: r.capabilities || [] };
+        this.me.set(me);
+        this.capabilities.set(me.capabilities || []);
+        const m = me.memberships[0];
+        if (m) this.selectCompany(m.company_id, m.branch_id || '');
+      })
+    );
+  }
+
+  loadMe() {
+    return this.http.get<MeResponse>(`${this.apiBase}/auth/me/`, this.headers()).pipe(
+      tap((me) => {
+        this.me.set(me);
+        this.capabilities.set(me.capabilities || []);
+        if (!this.companyId() && me.memberships[0]) {
+          const m = me.memberships[0];
+          this.selectCompany(m.company_id, m.branch_id || '');
+        }
+      })
+    );
+  }
+
+  selectCompany(companyId: string, branchId = '') {
+    this.companyId.set(companyId);
+    this.branchId.set(branchId);
+    localStorage.setItem('colmado_company', companyId);
+    localStorage.setItem('colmado_branch', branchId);
+  }
+
+  setOperationalContext(ctx: {terminalId?:string; terminalName?:string; cashRegisterId?:string; cashRegisterName?:string; cashSessionId?:string}) {
+    if (ctx.terminalId !== undefined) { this.terminalId.set(ctx.terminalId); localStorage.setItem('colmado_terminal', ctx.terminalId); }
+    if (ctx.terminalName !== undefined) { this.terminalName.set(ctx.terminalName); localStorage.setItem('colmado_terminal_name', ctx.terminalName); }
+    if (ctx.cashRegisterId !== undefined) { this.cashRegisterId.set(ctx.cashRegisterId); localStorage.setItem('colmado_register', ctx.cashRegisterId); }
+    if (ctx.cashRegisterName !== undefined) { this.cashRegisterName.set(ctx.cashRegisterName); localStorage.setItem('colmado_register_name', ctx.cashRegisterName); }
+    if (ctx.cashSessionId !== undefined) { this.cashSessionId.set(ctx.cashSessionId); localStorage.setItem('colmado_session', ctx.cashSessionId); }
+  }
+
+  clearOperationalContext() {
+    this.setOperationalContext({terminalId:'',terminalName:'',cashRegisterId:'',cashRegisterName:'',cashSessionId:''});
+  }
+
+  get hasOperationalContext() { return !!(this.terminalId() && this.cashRegisterId() && this.cashSessionId()); }
+  hasCapability(cap: string) { return this.capabilities().includes(cap); }
+
+  logout() {
+    this.token.set('');
+    this.me.set(null);
+    this.capabilities.set([]);
+    this.companyId.set('');
+    this.branchId.set('');
+    localStorage.removeItem('colmado_token');
+    localStorage.removeItem('colmado_company');
+    localStorage.removeItem('colmado_branch');
+    this.clearOperationalContext();
+  }
+}
