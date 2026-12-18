@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "COLMADO OS",
+  "productName": "ABASTO",
   "version": "0.1.0",
   "identifier": "com.colmadoos.desktop",
   "build": {
@@ -9,7 +9,7 @@
   "app": {
     "windows": [
       {
-        "title": "COLMADO OS",
+        "title": "ABASTO",
         "width": 1280,
         "height": 800
       }
