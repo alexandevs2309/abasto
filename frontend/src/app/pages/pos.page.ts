@@ -325,7 +325,7 @@ export class PosPage implements OnInit {
   error=''; notice='';
   terminalId=''; cashRegisterId=''; cashSessionId='';
   terminalName=''; cashRegisterName=''; branchName='';
-  openingAmount=1000; countedAmount=0; search=''; products:Product[]=[]; cart:CartLine[]=[]; sales:Sale[]=[]; selectedSale:any=null;
+  openingAmount=1000; countedAmount=0; search=''; products:Product[]=[]; topSold:Product[]=[]; cart:CartLine[]=[]; sales:Sale[]=[]; selectedSale:any=null;
   cashPay=0; cardPay=0; transferPay=0; creditPay=0; submitting=false; loadingCash=false; lastSale:any=null;
   customers:any[]=[]; selectedCustomerId='';
   selectedCategory=''; showAllProducts=false; scanQty=1; selectedLineIndex=0;

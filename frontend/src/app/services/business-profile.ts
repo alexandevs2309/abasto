@@ -7,6 +7,7 @@ export interface NavItemConfig {
   label: string;
   icon: string;
   priority: number; // lower = earlier
+  capability?: string;
 }
 
 export interface BusinessProfileConfig {
@@ -53,24 +54,24 @@ export interface BusinessProfileConfig {
 }
 
 const NAV_COLMADO: NavItemConfig[] = [
-  {path:'/reports', label:'Inicio', icon:'home', priority:1},
-  {path:'/pos', label:'Vender', icon:'pos', priority:2},
-  {path:'/catalog', label:'Productos', icon:'catalog', priority:3},
-  {path:'/inventory', label:'Inventario', icon:'inventory', priority:4},
-  {path:'/cash', label:'Caja', icon:'cash', priority:5},
-  {path:'/sales', label:'Ventas', icon:'sales', priority:6},
-  {path:'/customers', label:'Clientes', icon:'customers', priority:7},
-  {path:'/settings', label:'Ajustes', icon:'settings', priority:8},
+  {path:'/reports', label:'Inicio', icon:'home', priority:1, capability:'view_reports'},
+  {path:'/pos', label:'Vender', icon:'pos', priority:2, capability:'create_sales'},
+  {path:'/catalog', label:'Productos', icon:'catalog', priority:3, capability:'manage_products'},
+  {path:'/inventory', label:'Inventario', icon:'inventory', priority:4, capability:'view_inventory'},
+  {path:'/cash', label:'Caja', icon:'cash', priority:5, capability:'view_cash'},
+  {path:'/sales', label:'Ventas', icon:'sales', priority:6, capability:'view_sales'},
+  {path:'/customers', label:'Clientes', icon:'customers', priority:7, capability:'view_sales'},
+  {path:'/settings', label:'Ajustes', icon:'settings', priority:8, capability:'manage_profile'},
 ];
 const NAV_MINIMARKET: NavItemConfig[] = [
-  {path:'/reports', label:'Inicio', icon:'home', priority:1},
-  {path:'/pos', label:'Vender', icon:'pos', priority:2},
+  {path:'/reports', label:'Inicio', icon:'home', priority:1, capability:'view_reports'},
+  {path:'/pos', label:'Vender', icon:'pos', priority:2, capability:'create_sales'},
   {path:'/catalog', label:'Catálogo', icon:'catalog', priority:3},
-  {path:'/inventory', label:'Inventario', icon:'inventory', priority:4},
+  {path:'/inventory', label:'Inventario', icon:'inventory', priority:4, capability:'view_inventory'},
   {path:'/sales', label:'Ventas', icon:'sales', priority:5},
   {path:'/cash', label:'Caja', icon:'cash', priority:6},
-  {path:'/customers', label:'Clientes', icon:'customers', priority:7},
-  {path:'/settings', label:'Ajustes', icon:'settings', priority:8},
+  {path:'/customers', label:'Clientes', icon:'customers', priority:7, capability:'view_sales'},
+  {path:'/settings', label:'Ajustes', icon:'settings', priority:8, capability:'manage_profile'},
 ];
 const NAV_SUPERMARKET: NavItemConfig[] = [
   {path:'/reports', label:'Control', icon:'home', priority:1},
@@ -79,8 +80,8 @@ const NAV_SUPERMARKET: NavItemConfig[] = [
   {path:'/cash', label:'Caja', icon:'cash', priority:4},
   {path:'/inventory', label:'Inventario', icon:'inventory', priority:5},
   {path:'/catalog', label:'Catálogo', icon:'catalog', priority:6},
-  {path:'/customers', label:'Clientes', icon:'customers', priority:7},
-  {path:'/settings', label:'Ajustes', icon:'settings', priority:8},
+  {path:'/customers', label:'Clientes', icon:'customers', priority:7, capability:'view_sales'},
+  {path:'/settings', label:'Ajustes', icon:'settings', priority:8, capability:'manage_profile'},
 ];
 
 export const BUSINESS_PROFILES: Record<string, BusinessProfileConfig> = {

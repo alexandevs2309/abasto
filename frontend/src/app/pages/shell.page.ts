@@ -26,7 +26,7 @@ import { filter } from 'rxjs/operators';
       </div>
       <nav class="nav" (click)="closeMobile()">
         <div class="nav-section">Operación ({{profile.label}})</div>
-        <a class="nav-item" *ngFor="let item of profile.navItems" [routerLink]="item.path" routerLinkActive="active">
+        <a class="nav-item" *ngFor="let item of visibleNavItems()" [routerLink]="item.path" routerLinkActive="active">
           <span class="nav-icon" aria-hidden="true">
             <svg *ngIf="item.icon==='home'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
             <svg *ngIf="item.icon==='pos'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16l-1.5 9.5a2 2 0 0 1-2 1.5H7.5a2 2 0 0 1-2-1.5L4 7Z"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -39,17 +39,17 @@ import { filter } from 'rxjs/operators';
           </span>{{item.label}}
         </a>
 
-        <div class="nav-section">Administración</div>
-        <a class="nav-item" routerLink="/setup" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M4.2 7.2l2.1 1.2M17.7 15.6l2.1 1.2M3 12h3M18 12h3M4.2 16.8l2.1-1.2M17.7 8.4l2.1-1.2"/><circle cx="12" cy="12" r="3.5"/></svg></span>Preparación</a>
-        <a class="nav-item" routerLink="/categories" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg></span>Categorías</a>
-        <a class="nav-item" routerLink="/branches" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6M9 10h.01M15 10h.01"/></svg></span>Sucursales</a>
-        <a class="nav-item" routerLink="/terminals" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg></span>Terminales</a>
-        <a class="nav-item" routerLink="/cash-registers" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M8 7V5h8v2M8 12h3"/></svg></span>Cajas registradoras</a>
-        <a class="nav-item" routerLink="/users" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1"/><circle cx="9" cy="7" r="3.5"/><path d="M22 21v-1a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75"/></svg></span>Usuarios</a>
-        <a class="nav-item" routerLink="/business-setup" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l1-4h16l1 4"/><path d="M3 9a2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0"/><path d="M5 11v9h14v-9M9 20v-6h6v6"/></svg></span>Tipo de negocio</a>
+        <div class="nav-section" *ngIf="can('manage_settings') || can('manage_branches') || can('manage_users')">Administración</div>
+        <a class="nav-item" *ngIf="can('manage_settings')" routerLink="/setup" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M4.2 7.2l2.1 1.2M17.7 15.6l2.1 1.2M3 12h3M18 12h3M4.2 16.8l2.1-1.2M17.7 8.4l2.1-1.2"/><circle cx="12" cy="12" r="3.5"/></svg></span>Preparación</a>
+        <a class="nav-item" *ngIf="can('manage_products')" routerLink="/categories" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg></span>Categorías</a>
+        <a class="nav-item" *ngIf="can('manage_branches')" routerLink="/branches" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6M9 10h.01M15 10h.01"/></svg></span>Sucursales</a>
+        <a class="nav-item" *ngIf="can('manage_terminals')" routerLink="/terminals" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg></span>Terminales</a>
+        <a class="nav-item" *ngIf="can('manage_cash_registers')" routerLink="/cash-registers" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M8 7V5h8v2M8 12h3"/></svg></span>Cajas registradoras</a>
+        <a class="nav-item" *ngIf="can('manage_users')" routerLink="/users" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1"/><circle cx="9" cy="7" r="3.5"/><path d="M22 21v-1a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75"/></svg></span>Usuarios</a>
+        <a class="nav-item" *ngIf="can('manage_settings')" routerLink="/business-setup" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l1-4h16l1 4"/><path d="M3 9a2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0 2 2 0 1 0 4 0"/><path d="M5 11v9h14v-9M9 20v-6h6v6"/></svg></span>Tipo de negocio</a>
 
-        <div class="nav-section">Análisis</div>
-        <a class="nav-item" routerLink="/audit" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 20 6v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3Z"/><path d="m9 12 2 2 4-5"/></svg></span>Auditoría</a>
+        <div class="nav-section" *ngIf="can('view_audit')">Análisis</div>
+        <a class="nav-item" *ngIf="can('view_audit')" routerLink="/audit" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 20 6v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3Z"/><path d="m9 12 2 2 4-5"/></svg></span>Auditoría</a>
       </nav>
       <div class="sidebar-foot">
         <span>ABASTO</span>
@@ -94,6 +94,8 @@ export class ShellPage implements OnInit {
   mobileNavOpen = false;
   theme: 'light' | 'dark' = 'light';
   get profile() { return getBusinessProfile(this.auth.businessType()); }
+  can(cap: string) { return this.auth.hasCapability(cap); }
+  visibleNavItems() { return this.profile.navItems.filter(i => !i.capability || this.can(i.capability)); }
 
   constructor() {
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => this.mobileNavOpen = false);
