@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import F
 from rest_framework.exceptions import ValidationError
 from apps.audit.services import log_action
+from apps.sync.services import enqueue_outbox
 from .models import CashSession, CashMovement
 
 Q2 = Decimal('0.01')
@@ -63,4 +64,7 @@ def create_manual_cash_movement(*, user, session, movement_type, amount, reason=
     CashSession.objects.filter(id=session.id).update(expected_amount=F('expected_amount') + delta)
     log_action(actor=user, company=session.company, action='cash.movement.manual', entity_type='CashMovement', entity_id=movement.id,
                after={'movement_type': movement_type, 'amount': str(amount), 'session': str(session.id), 'reason': reason, 'idempotency_key': idempotency_key})
+    enqueue_outbox(company=session.company, branch=session.branch, entity_type='CashMovement', entity_id=str(movement.id),
+                   event_type='cash.movement.created', idempotency_key=f'cash.movement:{movement.id}',
+                   payload={'movement_id': str(movement.id), 'session_id': str(session.id), 'type': movement_type, 'amount': str(amount)})
     return movement

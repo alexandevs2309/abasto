@@ -11,6 +11,7 @@ from apps.identity.models import Membership
 from apps.core.permissions import user_has_company_role, MANAGE_ROLES, BRANCH_WRITE_ROLES
 from apps.core.capability import require_capability
 from apps.audit.services import log_action
+from apps.sync.services import enqueue_outbox
 from .models import Terminal, CashRegister, CashSession, CashMovement
 from .serializers import (
     TerminalSerializer, CashRegisterSerializer, CashSessionSerializer, CashMovementSerializer,
@@ -131,6 +132,9 @@ class CashSessionViewSet(viewsets.ModelViewSet):
         except IntegrityError:
             raise ValidationError({'cash_register': 'Ya existe una sesión abierta para esta caja.'})
         log_action(actor=request.user, company=reg.company, action='cash_session.opened', entity_type='CashSession', entity_id=session.id, after={'opening_amount': str(session.opening_amount)})
+        enqueue_outbox(company=reg.company, branch=reg.branch, entity_type='CashSession', entity_id=str(session.id),
+                       event_type='cash.session.opened', idempotency_key=f'cash.session.opened:{session.id}',
+                       payload={'session_id': str(session.id), 'opening_amount': str(session.opening_amount)})
         return Response(CashSessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'], url_path='close')
@@ -156,6 +160,9 @@ class CashSessionViewSet(viewsets.ModelViewSet):
             session.note = (session.note + '\n' + s.validated_data.get('note', '')).strip()
             session.save(update_fields=['expected_amount','counted_amount','difference_amount','status','closed_by','closed_at','note','updated_at'])
         log_action(actor=request.user, company=session.company, action='cash_session.closed', entity_type='CashSession', entity_id=session.id, after={'expected': str(session.expected_amount), 'counted': str(session.counted_amount), 'difference': str(session.difference_amount)})
+        enqueue_outbox(company=session.company, branch=session.branch, entity_type='CashSession', entity_id=str(session.id),
+                       event_type='cash.session.closed', idempotency_key=f'cash.session.closed:{session.id}',
+                       payload={'session_id': str(session.id), 'expected': str(session.expected_amount), 'counted': str(session.counted_amount), 'difference': str(session.difference_amount)})
         return Response(CashSessionSerializer(session).data)
 
 

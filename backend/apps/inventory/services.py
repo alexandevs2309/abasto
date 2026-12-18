@@ -6,6 +6,7 @@ from django.db.models import Sum, F
 from rest_framework.exceptions import ValidationError
 from apps.catalog.models import Product
 from apps.audit.services import log_action
+from apps.sync.services import enqueue_outbox
 from .models import InventoryMovement
 
 Q3 = Decimal('0.001')
@@ -160,4 +161,7 @@ def create_manual_movement(*, user, company, branch, product, movement_type, qua
             'reference_id': movement.reference_id,
         },
     )
+    enqueue_outbox(company=company, branch=branch, entity_type='InventoryMovement', entity_id=str(movement.id),
+                   event_type='inventory.movement.created', idempotency_key=f'inventory.movement:{movement.id}',
+                   payload={'movement_id': str(movement.id), 'product_id': str(product_locked.id), 'type': movement_type, 'quantity': str(delta), 'resulting_stock': str(product_locked.stock_qty)})
     return movement, product_locked
