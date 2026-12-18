@@ -79,7 +79,12 @@ class ProductViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='top-sold')
     def top_sold(self, request):
         qs = self.get_queryset().filter(is_active=True)
-        qs = qs.annotate(sold_qty=Sum('sale_lines__quantity', filter=models.Q(sale_lines__sale__status='CONFIRMED')))
-        qs = qs.order_by('-sold_qty', 'name')[:20]
+        qs = qs.annotate(
+            sold_qty=models.functions.Coalesce(
+                Sum('sale_lines__quantity', filter=models.Q(sale_lines__sale__status='CONFIRMED')),
+                models.Value(0),
+                output_field=models.DecimalField(max_digits=14, decimal_places=3),
+            )
+        ).order_by('-sold_qty', 'name')[:20]
         data = ProductSerializer(qs, many=True, context={'request': request}).data
         return Response({'results': data})
