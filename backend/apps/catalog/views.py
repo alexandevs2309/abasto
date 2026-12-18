@@ -9,6 +9,7 @@ from .serializers import CategorySerializer, ProductSerializer
 from apps.identity.models import Membership
 from apps.core.audit import AuditModelViewSetMixin
 from apps.core.permissions import user_has_company_role, MANAGE_ROLES, BRANCH_WRITE_ROLES
+from apps.core.capability import require_capability
 
 
 class CategoryViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
@@ -25,19 +26,16 @@ class CategoryViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         company = serializer.validated_data['company']
-        if not user_has_company_role(self.request.user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para crear categorías.')
+        require_capability(self.request.user, company.id, 'manage_products')
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
         company = self.get_object().company
-        if not user_has_company_role(self.request.user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para actualizar categorías.')
+        require_capability(self.request.user, company.id, 'manage_products')
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
-        if not user_has_company_role(self.request.user, instance.company_id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para eliminar categorías.')
+        require_capability(self.request.user, instance.company_id, 'manage_products')
         super().perform_destroy(instance)
 
 
@@ -61,19 +59,16 @@ class ProductViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         company = serializer.validated_data['company']
-        if not user_has_company_role(self.request.user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para crear productos.')
+        require_capability(self.request.user, company.id, 'manage_products')
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
         company = self.get_object().company
-        if not user_has_company_role(self.request.user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para actualizar productos.')
+        require_capability(self.request.user, company.id, 'manage_products')
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
-        if not user_has_company_role(self.request.user, instance.company_id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para eliminar productos.')
+        require_capability(self.request.user, instance.company_id, 'manage_products')
         super().perform_destroy(instance)
 
     @action(detail=False, methods=['get'], url_path='top-sold')

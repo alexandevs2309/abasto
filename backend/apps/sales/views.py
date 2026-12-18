@@ -5,6 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.identity.models import Membership
 from apps.core.permissions import user_has_company_role, BRANCH_WRITE_ROLES
+from apps.core.capability import require_capability
 from apps.tenancy.models import Company, Branch
 from apps.cash.models import Terminal, CashSession
 from .models import Sale
@@ -95,30 +96,16 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'], url_path='void')
     def void(self, request, pk=None):
         sale = self.get_object()
-        user = request.user
-        if not user.is_superuser:
-            from django.db.models import Q
-            if not Membership.objects.filter(user=user, company=sale.company, is_active=True).filter(Q(branch_id__isnull=True) | Q(branch_id=sale.branch_id)).exists():
-                raise PermissionDenied('No perteneces a esta empresa/sucursal.')
-            from apps.core.permissions import user_has_company_role, MANAGE_ROLES
-            if not user_has_company_role(user, sale.company_id, MANAGE_ROLES):
-                raise PermissionDenied('Solo owner/admin puede anular ventas.')
+        require_capability(request.user, sale.company_id, 'void_sales')
         reason = (request.data.get('reason') or '').strip()
-        sale = void_sale(user=user, sale=sale, reason=reason, idempotency_key=request.data.get('idempotency_key',''))
+        sale = void_sale(user=request.user, sale=sale, reason=reason, idempotency_key=request.data.get('idempotency_key',''))
         return Response(SaleSerializer(sale).data)
 
     @action(detail=True, methods=['post'], url_path='returns')
     def returns_create(self, request, pk=None):
         sale = self.get_object()
-        user = request.user
-        if not user.is_superuser:
-            from django.db.models import Q
-            if not Membership.objects.filter(user=user, company=sale.company, is_active=True).filter(Q(branch_id__isnull=True) | Q(branch_id=sale.branch_id)).exists():
-                raise PermissionDenied('No perteneces a esta empresa/sucursal.')
-            from apps.core.permissions import user_has_company_role, MANAGE_ROLES, BRANCH_WRITE_ROLES
-            if not user_has_company_role(user, sale.company_id, MANAGE_ROLES + BRANCH_WRITE_ROLES):
-                raise PermissionDenied('No tienes rol para devolver ventas.')
+        require_capability(request.user, sale.company_id, 'manage_returns')
         s = SaleReturnCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        sr = create_sale_return(user=user, sale=sale, data=s.validated_data)
+        sr = create_sale_return(user=request.user, sale=sale, data=s.validated_data)
         return Response(SaleReturnSerializer(sr).data, status=201)
