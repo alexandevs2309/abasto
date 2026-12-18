@@ -8,6 +8,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.identity.models import Membership
 from apps.core.permissions import user_has_company_role, BRANCH_WRITE_ROLES
+from apps.core.capability import require_capability
 from apps.audit.services import log_action
 from .models import Customer, CustomerLedgerEntry
 from .serializers import CustomerSerializer, CustomerLedgerEntrySerializer, CustomerPaymentSerializer
@@ -37,14 +38,12 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         company = serializer.validated_data['company']
-        if not self.request.user.is_superuser and not user_has_company_role(self.request.user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para crear clientes.')
+        require_capability(self.request.user, company.id, 'create_sales')
         serializer.save()
 
     def perform_update(self, serializer):
         company = self.get_object().company
-        if not self.request.user.is_superuser and not user_has_company_role(self.request.user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para editar clientes.')
+        require_capability(self.request.user, company.id, 'create_sales')
         serializer.save()
 
     @action(detail=True, methods=['get'], url_path='ledger')
@@ -69,8 +68,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
             ids = _company_ids(request.user)
             if ids is None or customer.company_id not in set(ids):
                 raise PermissionDenied('No perteneces a esta empresa.')
-            if not user_has_company_role(request.user, customer.company_id, BRANCH_WRITE_ROLES):
-                raise PermissionDenied('No tienes rol para registrar abonos.')
+        require_capability(request.user, customer.company_id, 'create_sales')
         amount = Decimal(v['amount'])
         if amount <= 0:
             raise ValidationError({'amount': 'Monto inválido.'})

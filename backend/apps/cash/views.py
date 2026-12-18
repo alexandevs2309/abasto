@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.identity.models import Membership
 from apps.core.permissions import user_has_company_role, MANAGE_ROLES, BRANCH_WRITE_ROLES
+from apps.core.capability import require_capability
 from apps.audit.services import log_action
 from .models import Terminal, CashRegister, CashSession, CashMovement
 from .serializers import (
@@ -38,19 +39,16 @@ class TerminalViewSet(viewsets.ModelViewSet):
         branch = serializer.validated_data['branch']
         if branch.company_id != company.id:
             raise ValidationError({'branch': 'Sucursal no pertenece a la empresa.'})
-        if not user_has_company_role(self.request.user, company.id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para crear terminales.')
+        require_capability(self.request.user, company.id, 'manage_terminals')
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
         company = self.get_object().company
-        if not user_has_company_role(self.request.user, company.id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para actualizar terminales.')
+        require_capability(self.request.user, company.id, 'manage_terminals')
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
-        if not user_has_company_role(self.request.user, instance.company_id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para eliminar terminales.')
+        require_capability(self.request.user, instance.company_id, 'manage_terminals')
         super().perform_destroy(instance)
 
 
@@ -68,19 +66,16 @@ class CashRegisterViewSet(viewsets.ModelViewSet):
         terminal = serializer.validated_data['terminal']
         if branch.company_id != company.id or terminal.company_id != company.id or terminal.branch_id != branch.id:
             raise ValidationError({'terminal': 'Terminal/sucursal no pertenece a la empresa.'})
-        if not user_has_company_role(self.request.user, company.id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para crear cajas.')
+        require_capability(self.request.user, company.id, 'manage_cash_registers')
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
         company = self.get_object().company
-        if not user_has_company_role(self.request.user, company.id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para actualizar cajas.')
+        require_capability(self.request.user, company.id, 'manage_cash_registers')
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
-        if not user_has_company_role(self.request.user, instance.company_id, MANAGE_ROLES):
-            raise PermissionDenied('No tienes rol para eliminar cajas.')
+        require_capability(self.request.user, instance.company_id, 'manage_cash_registers')
         super().perform_destroy(instance)
 
 
@@ -116,8 +111,7 @@ class CashSessionViewSet(viewsets.ModelViewSet):
             raise ValidationError({'cash_register': 'Caja no encontrada.'})
         if not request.user.is_superuser and not Membership.objects.filter(user=request.user, company=reg.company, is_active=True).exists():
             raise PermissionDenied('No perteneces a esta empresa.')
-        if not user_has_company_role(request.user, reg.company_id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para abrir caja.')
+        require_capability(request.user, reg.company_id, 'open_cash')
         from django.db import IntegrityError
         try:
             with transaction.atomic():
@@ -142,8 +136,7 @@ class CashSessionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='close')
     def close_session(self, request, pk=None):
         session = self.get_object()
-        if not user_has_company_role(request.user, session.company_id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied('No tienes rol para cerrar caja.')
+        require_capability(request.user, session.company_id, 'close_cash')
         s = CloseCashSessionSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         with transaction.atomic():
@@ -207,8 +200,7 @@ class CashMovementViewSet(viewsets.ModelViewSet):
             ids = _scoped_company_ids(request.user)
             if ids is None or session.company_id not in set(ids):
                 raise PermissionDenied('No perteneces a esta empresa.')
-            if not user_has_company_role(request.user, session.company_id, BRANCH_WRITE_ROLES):
-                raise PermissionDenied('No tienes rol para registrar movimientos de caja.')
+        require_capability(request.user, session.company_id, 'open_cash')
         movement = create_manual_cash_movement(
             user=request.user, session=session, movement_type=v['movement_type'], amount=v['amount'],
             reason=v['reason'], reference_type=v.get('reference_type','MANUAL'), reference_id=v.get('reference_id',''),

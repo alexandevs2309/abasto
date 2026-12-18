@@ -6,6 +6,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.identity.models import Membership
 from apps.core.permissions import user_has_company_role, BRANCH_WRITE_ROLES
+from apps.core.capability import require_capability
 from apps.tenancy.models import Company, Branch
 from apps.catalog.models import Product
 from .models import InventoryMovement
@@ -92,8 +93,7 @@ class InventoryMovementViewSet(viewsets.ModelViewSet):
             ).exists()
             if not allowed:
                 raise PermissionDenied('No perteneces a esta empresa/sucursal.')
-            if not user_has_company_role(user, company.id, BRANCH_WRITE_ROLES):
-                raise PermissionDenied('No tienes rol para registrar movimientos manuales de inventario.')
+        require_capability(user, company.id, 'manage_inventory')
 
         movement, product_locked = create_manual_movement(
             user=user,

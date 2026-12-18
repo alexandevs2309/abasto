@@ -28,7 +28,7 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
 
   <div *ngIf="sale" class="ticket-wrap">
     <div class="ticket">
-      <div class="ticket-center ticket-brand">COLMADO OS</div>
+      <div class="ticket-center ticket-brand">ABASTO</div>
       <div class="ticket-center ticket-muted">Comprobante de venta</div>
       <div class="ticket-hr"></div>
       <div class="ticket-row"><span>Número:</span><strong>{{sale.sale_number}}</strong></div>
@@ -48,8 +48,8 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
       <div class="ticket-row ticket-total"><span>TOTAL</span><span>{{sale.total}}</span></div>
       <div class="ticket-hr"></div>
       <div *ngFor="let p of sale.payments" class="ticket-row"><span>{{p.method}}</span><span>{{p.amount}}</span></div>
-      <div class="ticket-row"><span>Pagado</span><span>{{sale.amount_paid}}</span></div>
-      <div class="ticket-row"><span>Cambio</span><span>{{sale.change_amount}}</span></div>
+      <div class="ticket-row"><span>Total pagado</span><span>{{sale.amount_paid}}</span></div>
+      <div class="ticket-row ticket-total"><span>Cambio</span><span>{{sale.change_amount}}</span></div>
       <div *ngIf="sale.notes" class="ticket-notes">Nota: {{sale.notes}}</div>
       <div class="ticket-hr"></div>
       <div class="ticket-center ticket-muted">Gracias por su compra</div>
@@ -71,8 +71,11 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
     .ticket-line-name{font-weight:600;}
     .ticket-notes{margin-top:8px;font-size:11px;color:#444;}
     @media print {
-      .no-print, :host ::ng-deep .sidebar, :host ::ng-deep .topbar { display:none !important; }
-      .ticket { border:none; width:80mm; padding:0; }
+      :host { display:block; }
+      .no-print { display:none !important; }
+      body * { visibility: hidden; }
+      .ticket, .ticket * { visibility: visible; }
+      .ticket { position: absolute; left: 0; top: 0; border:none; width:80mm; padding:0; margin:0; }
       .ticket-wrap { display:block; }
     }
   `]

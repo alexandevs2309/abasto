@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth.guard';
 import { operationalGuard } from './guards/operational.guard';
+import { capabilityGuard } from './guards/capability.guard';
 import { LoginPage } from './pages/login.page';
 import { PosPage } from './pages/pos.page';
 import { SetupPage } from './pages/setup.page';
@@ -30,15 +31,15 @@ export const routes: Routes = [
     children: [
       { path: 'setup', component: SetupPage },
       { path: 'business-setup', component: BusinessSetupPage },
-      { path: 'pos', component: PosPage, canActivate: [operationalGuard] },
-      { path: 'catalog', component: CatalogPage },
-      { path: 'inventory', component: InventoryPage },
-      { path: 'sales', component: SalesPage },
+      { path: 'pos', component: PosPage, canActivate: [operationalGuard, capabilityGuard('create_sales')] },
+      { path: 'catalog', component: CatalogPage, canActivate: [capabilityGuard('manage_products')] },
+      { path: 'inventory', component: InventoryPage, canActivate: [capabilityGuard('view_inventory')] },
+      { path: 'sales', component: SalesPage, canActivate: [capabilityGuard('view_sales')] },
       { path: 'sales/:id/ticket', component: SalesTicketPage },
-      { path: 'cash', component: CashPage },
+      { path: 'cash', component: CashPage, canActivate: [capabilityGuard('view_cash')] },
       { path: 'users', component: UsersPage, canActivate: [capabilityGuard('manage_users')] },
-      { path: 'customers', component: CustomersPage },
-      { path: 'reports', component: ReportsPage },
+      { path: 'customers', component: CustomersPage, canActivate: [capabilityGuard('view_sales')] },
+      { path: 'reports', component: ReportsPage, canActivate: [capabilityGuard('view_reports')] },
       { path: 'branches', component: BranchesPage, canActivate: [capabilityGuard('manage_branches')] },
       { path: 'terminals', component: TerminalsPage, canActivate: [capabilityGuard('manage_terminals')] },
       { path: 'cash-registers', component: CashRegistersPage, canActivate: [capabilityGuard('manage_cash_registers')] },

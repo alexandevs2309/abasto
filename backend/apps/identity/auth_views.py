@@ -3,23 +3,12 @@ from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
+from rest_framework import status
 from .serializers import UserSerializer
 from .models import Membership
+from apps.core.permissions import user_capabilities
+from apps.audit.services import log_action
 
-
-ROLE_CAPABILITIES = {
-    'owner': {'manage_branches','manage_terminals','manage_cash_registers','manage_users','manage_memberships','manage_categories','manage_products','view_sales','create_sales','void_sales','manage_returns','view_inventory','manage_inventory','view_cash','open_cash','close_cash','view_reports','view_audit','manage_profile','change_password'},
-    'admin': {'manage_branches','manage_terminals','manage_cash_registers','manage_users','manage_memberships','manage_categories','manage_products','view_sales','create_sales','void_sales','manage_returns','view_inventory','manage_inventory','view_cash','open_cash','close_cash','view_reports','view_audit','manage_profile','change_password'},
-    'supervisor': {'manage_categories','manage_products','view_sales','create_sales','manage_returns','view_inventory','manage_inventory','view_cash','open_cash','close_cash','view_reports','manage_profile','change_password'},
-    'cashier': {'view_sales','create_sales','view_inventory','view_cash','open_cash','close_cash','manage_profile','change_password'},
-}
-
-def _capabilities_for_user(user):
-    roles = Membership.objects.filter(user=user, is_active=True).values_list('role', flat=True)
-    caps = set()
-    for r in roles:
-        caps |= ROLE_CAPABILITIES.get(r, set())
-    return sorted(caps)
 
 def _memberships_payload(user):
     qs = Membership.objects.filter(user=user, is_active=True).select_related('company','branch')
@@ -39,14 +28,29 @@ class LoginView(ObtainAuthToken):
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
         token, _ = Token.objects.get_or_create(user=user)
+        try:
+            log_action(actor=user, company=None, action='auth.login', entity_type='User', entity_id=str(user.id), after={'username': user.username})
+        except Exception:
+            pass
         return Response(
             {
                 "token": token.key,
                 "user": UserSerializer(user).data,
                 "memberships": _memberships_payload(user),
-                "capabilities": _capabilities_for_user(user),
+                "capabilities": sorted(user_capabilities(user)),
             }
         )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def logout(request):
+    Token.objects.filter(user=request.user).delete()
+    try:
+        log_action(actor=request.user, company=None, action='auth.logout', entity_type='User', entity_id=str(request.user.id), after={'username': request.user.username})
+    except Exception:
+        pass
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["GET"])
@@ -55,5 +59,5 @@ def me(request):
     return Response({
         "user": UserSerializer(request.user).data,
         "memberships": _memberships_payload(request.user),
-        "capabilities": _capabilities_for_user(request.user),
+        "capabilities": sorted(user_capabilities(request.user)),
     })

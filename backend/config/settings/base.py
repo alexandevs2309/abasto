@@ -45,6 +45,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": os.environ.get("DRF_THROTTLE_ANON", "60/min"),
+        "user": os.environ.get("DRF_THROTTLE_USER", "600/min"),
+    },
 }
 
 SPECTACULAR_SETTINGS = {
@@ -64,21 +72,16 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-CORS_ALLOWED_ORIGINS = [
+_default_origins = [
     "http://localhost:4200",
     "http://127.0.0.1:4200",
     "tauri://localhost",
     "http://tauri.localhost",
     "https://tauri.localhost",
 ]
+CORS_ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("CORS_ALLOWED_ORIGINS", ",".join(_default_origins)).split(",") if o.strip()]
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = [
-    "http://localhost:4200",
-    "http://127.0.0.1:4200",
-    "tauri://localhost",
-    "http://tauri.localhost",
-    "https://tauri.localhost",
-]
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", ",".join(_default_origins)).split(",") if o.strip()]
 
 ROOT_URLCONF = "config.urls"
 

@@ -26,7 +26,7 @@ type Product = {
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn" (click)="loadProducts()">Actualizar</button>
-      <button class="btn btn-primary" (click)="startCreate()">{{profile.catalogPrimaryAction}}</button>
+      <button class="btn btn-primary" *ngIf="canManage()" (click)="startCreate()">{{profile.catalogPrimaryAction}}</button>
     </div>
   </div>
 
@@ -102,7 +102,7 @@ type Product = {
       <div class="catalog-big-card-price">RD$ {{(+p.price)|number:'1.2-2'}}</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
         <span class="badge" [class.badge-danger]="p.track_inventory && isOut(p)" [class.badge-success]="!p.track_inventory || !isOut(p)">{{p.track_inventory ? ('Exist: '+p.stock_qty) : 'Sin control'}}</span>
-        <button class="btn btn-sm" (click)="startEdit(p)">Editar</button>
+        <button class="btn btn-sm" *ngIf="canManage()" (click)="startEdit(p)">Editar</button>
       </div>
     </div>
     <div *ngIf="filteredProducts().length===0" class="empty" style="grid-column:1/-1;">No hay productos para mostrar.</div>
@@ -130,7 +130,7 @@ type Product = {
             <td *ngIf="profile.catalogShowCostCol">{{p.cost}}</td>
             <td><span *ngIf="!p.track_inventory" class="muted">No aplica</span><span *ngIf="p.track_inventory">{{p.stock_qty}}</span><span *ngIf="p.track_inventory && isOut(p)" class="badge badge-danger" style="margin-left:6px;">Sin existencias</span></td>
             <td><span class="badge" [class.badge-success]="p.is_active" [class.badge-danger]="!p.is_active">{{p.is_active ? 'Activo' : 'Inactivo'}}</span></td>
-            <td><button class="btn btn-sm" (click)="startEdit(p)">Editar</button></td>
+            <td><button class="btn btn-sm" *ngIf="canManage()" (click)="startEdit(p)">Editar</button></td>
           </tr>
           <tr *ngIf="filteredProducts().length===0"><td [attr.colspan]="7 + (profile.catalogShowBarcodeCol?1:0) + (profile.catalogShowCostCol?1:0)" class="empty">No hay productos para mostrar.</td></tr>
         </tbody>
@@ -153,6 +153,7 @@ export class CatalogPage implements OnInit {
   private router = inject(Router);
   apiBase = this.auth.apiBase;
   profile = getBusinessProfile(this.auth.businessType());
+  canManage() { return this.auth.hasCapability('manage_products'); }
 
   products: Product[] = [];
   categories: Category[] = [];

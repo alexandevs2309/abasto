@@ -5,6 +5,7 @@ from .serializers import CompanySerializer, BranchSerializer
 from apps.identity.models import Membership
 from apps.core.audit import AuditModelViewSetMixin
 from apps.core.permissions import user_has_company_role, MANAGE_ROLES, BRANCH_WRITE_ROLES, ROLE_OWNER
+from apps.core.capability import require_capability
 from apps.audit.services import log_action
 
 
@@ -42,15 +43,11 @@ class CompanyViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         company = self.get_object()
-        user = self.request.user
-        if not user_has_company_role(user, company.id, MANAGE_ROLES):
-            raise PermissionDenied("Solo owner/admin puede actualizar la empresa.")
+        require_capability(self.request.user, company.id, 'manage_settings')
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
-        user = self.request.user
-        if not user_has_company_role(user, instance.id, [ROLE_OWNER]):
-            raise PermissionDenied("Solo owner puede eliminar la empresa.")
+        require_capability(self.request.user, instance.id, 'manage_settings')
         super().perform_destroy(instance)
 
 
@@ -67,22 +64,15 @@ class BranchViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
         return qs.filter(company_id__in=company_ids)
 
     def perform_create(self, serializer):
-        user = self.request.user
         company = serializer.validated_data["company"]
-        if not user_has_company_role(user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied("No tienes rol permitido para crear sucursales en esta empresa.")
+        require_capability(self.request.user, company.id, 'manage_branches')
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
-        user = self.request.user
         company = self.get_object().company
-        if not user_has_company_role(user, company.id, BRANCH_WRITE_ROLES):
-            raise PermissionDenied("No tienes rol permitido para actualizar sucursales.")
+        require_capability(self.request.user, company.id, 'manage_branches')
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
-        user = self.request.user
-        company = instance.company
-        if not user_has_company_role(user, company.id, MANAGE_ROLES):
-            raise PermissionDenied("Solo owner/admin puede eliminar sucursales.")
+        require_capability(self.request.user, instance.company_id, 'manage_branches')
         super().perform_destroy(instance)

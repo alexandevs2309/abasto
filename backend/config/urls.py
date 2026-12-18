@@ -7,7 +7,7 @@ from rest_framework.routers import DefaultRouter
 from apps.core.views import health
 from apps.tenancy.views import CompanyViewSet, BranchViewSet
 from apps.identity.views import MembershipViewSet
-from apps.identity.auth_views import LoginView, me
+from apps.identity.auth_views import LoginView, me, logout
 from apps.identity.password_views import change_password, update_profile
 from apps.identity.user_views import UserViewSet
 from apps.audit.views import AuditLogViewSet
@@ -39,6 +39,7 @@ urlpatterns = [
     path("health/", health, name="health-root"),
     path("api/v1/health/", health, name="health"),
     path("api/v1/auth/login/", LoginView.as_view(), name="auth-login"),
+    path("api/v1/auth/logout/", logout, name="auth-logout"),
     path("api/v1/auth/me/", me, name="auth-me"),
     path("api/v1/auth/profile/", update_profile, name="auth-profile"),
     path("api/v1/auth/change-password/", change_password, name="auth-change-password"),

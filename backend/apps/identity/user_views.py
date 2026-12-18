@@ -2,7 +2,7 @@ from rest_framework import viewsets, mixins
 from rest_framework.exceptions import PermissionDenied
 from .models import User, Membership
 from .serializers import UserSerializer, UserCreateSerializer
-from apps.core.permissions import MANAGE_ROLES
+from apps.core.permissions import MANAGE_ROLES, user_capabilities
 
 
 class UserViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
@@ -21,16 +21,12 @@ class UserViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
 
     def perform_create(self, serializer):
         user = self.request.user
-        if not user.is_superuser:
-            allowed = Membership.objects.filter(user=user, is_active=True, role__in=MANAGE_ROLES).exists()
-            if not allowed:
-                raise PermissionDenied('Solo owner/admin puede crear usuarios.')
+        if not user.is_superuser and 'manage_users' not in user_capabilities(user):
+            raise PermissionDenied('No tienes permiso para crear usuarios.')
         serializer.save()
 
     def perform_update(self, serializer):
         user = self.request.user
-        if not user.is_superuser:
-            allowed = Membership.objects.filter(user=user, is_active=True, role__in=MANAGE_ROLES).exists()
-            if not allowed:
-                raise PermissionDenied('Solo owner/admin puede editar usuarios.')
+        if not user.is_superuser and 'manage_users' not in user_capabilities(user):
+            raise PermissionDenied('No tienes permiso para editar usuarios.')
         serializer.save()

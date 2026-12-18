@@ -88,6 +88,10 @@ export class AuthService {
   hasCapability(cap: string) { return this.capabilities().includes(cap); }
 
   logout() {
+    const token = this.token();
+    if (token) {
+      this.http.post(`${this.apiBase}/auth/logout/`, {}, this.headers()).subscribe({ next: () => {}, error: () => {} });
+    }
     this.token.set('');
     this.me.set(null);
     this.capabilities.set([]);

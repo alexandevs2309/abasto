@@ -394,7 +394,14 @@ export class PosPage implements OnInit {
   }
   addToCart(p:Product, qty=1) {
     const ex = this.cart.find(l=>l.product.id===p.id);
-    if (ex) ex.quantity += qty; else this.cart.push({product:p, quantity:qty, discount_amount:0});
+    const nextQty = (ex ? ex.quantity : 0) + qty;
+    const stock = Number(p.stock_qty || 0);
+    if (stock > 0 && nextQty > stock) {
+      this.notice = `Aviso: ${p.name} tiene ${p.stock_qty} en existencia (vas a vender ${nextQty}).`;
+    } else {
+      if (this.notice.startsWith('Aviso:')) this.notice = '';
+    }
+    if (ex) ex.quantity = nextQty; else this.cart.push({product:p, quantity:qty, discount_amount:0});
     this.selectedLineIndex = this.cart.findIndex(l=>l.product.id===p.id);
     if (!this.cashPay && !this.cardPay && !this.transferPay && !this.creditPay) this.cashPay = this.total();
   }
@@ -446,8 +453,25 @@ export class PosPage implements OnInit {
     if (e.key === 'Delete') { if (this.cart[this.selectedLineIndex]) this.removeLine(this.selectedLineIndex); }
   }
 
+  validateSale(): string {
+    if (!this.cashSessionId) return 'No hay sesión de caja abierta. Ve a Caja/Setup.';
+    if (this.cart.length===0) return 'Agrega al menos un producto.';
+    const total = this.total();
+    const paid = this.paid();
+    if (paid <= 0 && total > 0) return 'Indica el monto de pago.';
+    if (+this.creditPay > 0 && !this.selectedCustomerId) return 'Selecciona un cliente para vender a crédito.';
+    if (paid < total) return `Falta pago: RD$ ${(total-paid).toFixed(2)}`;
+    for (const l of this.cart) {
+      if (l.quantity <= 0) return `Cantidad inválida en ${l.product.name}.`;
+      if (+l.discount_amount < 0) return `Descuento inválido en ${l.product.name}.`;
+    }
+    return '';
+  }
+
   confirmSale() {
-    if (this.submitting || !this.cashSessionId || this.cart.length===0) return;
+    if (this.submitting) return;
+    const msg = this.validateSale();
+    if (msg) { this.error = msg; return; }
     const payments:any[] = [];
     if (+this.cashPay>0) payments.push({method:'CASH', amount:+this.cashPay});
     if (+this.cardPay>0) payments.push({method:'CARD', amount:+this.cardPay});
@@ -466,7 +490,7 @@ export class PosPage implements OnInit {
     };
     this.submitting=true; this.error=''; this.notice='';
     this.http.post<any>(`${this.apiBase}/sales/confirm/`, payload, this.h()).subscribe({
-      next:(s)=>{ this.submitting=false; this.lastSale=s; this.notice=`Venta ${s.sale_number} confirmada.`; this.cart=[]; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.creditPay=0; this.selectedCustomerId=''; this.loadProducts(); this.loadSales(); this.focusSearch(); },
+      next:(s)=>{ this.submitting=false; this.lastSale=s; this.notice=`Venta ${s.sale_number} confirmada.`; this.cart=[]; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.creditPay=0; this.selectedCustomerId=''; this.loadProducts(); this.loadSales(); this.loadTopSold(); this.focusSearch(); },
       error:(e)=>{ this.submitting=false; this.error=this.fmtErr(e); }
     });
   }
