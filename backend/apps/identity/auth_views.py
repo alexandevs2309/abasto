@@ -4,10 +4,20 @@ from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
+from rest_framework.throttling import ScopedRateThrottle
 from .serializers import UserSerializer
 from .models import Membership
 from apps.core.permissions import user_capabilities
 from apps.audit.services import log_action
+
+
+class LoginThrottle(ScopedRateThrottle):
+    scope = 'login'
+    def get_rate(self):
+        from django.conf import settings
+        if getattr(settings, 'DISABLE_LOGIN_THROTTLE', False):
+            return None
+        return super().get_rate()
 
 
 def _memberships_payload(user):
@@ -23,11 +33,14 @@ def _memberships_payload(user):
 
 
 class LoginView(ObtainAuthToken):
+    throttle_classes = [LoginThrottle]
     def post(self, request, *args, **kwargs):
         serializer = self.serializer_class(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
-        token, _ = Token.objects.get_or_create(user=user)
+        # rotate token on login
+        Token.objects.filter(user=user).delete()
+        token = Token.objects.create(user=user)
         try:
             log_action(actor=user, company=None, action='auth.login', entity_type='User', entity_id=str(user.id), after={'username': user.username})
         except Exception:

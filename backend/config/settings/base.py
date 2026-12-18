@@ -37,7 +37,7 @@ AUTH_USER_MODEL = "identity.User"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
-        "rest_framework.authentication.TokenAuthentication",
+        "apps.core.authentication.ExpiringTokenAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
@@ -52,6 +52,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": os.environ.get("DRF_THROTTLE_ANON", "60/min"),
         "user": os.environ.get("DRF_THROTTLE_USER", "600/min"),
+        "login": os.environ.get("DRF_THROTTLE_LOGIN", "10/min"),
     },
 }
 
@@ -133,3 +134,5 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # COLMADO OS base
 COLMADOOS_MODE = os.environ.get("COLMADOOS_MODE", "local")  # local|desktop|cloud
+
+AUTH_TOKEN_TTL_HOURS = int(os.environ.get('AUTH_TOKEN_TTL_HOURS', '12'))
