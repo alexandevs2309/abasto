@@ -4,6 +4,9 @@
 - Base: auditoría funcional/visual/arquitectura + matriz de brechas
 - Regla: orden por dependencias y valor comercial real (no microfases artificiales).
 
+## Actualización 2026-03-13 (Misión P0-B)
+- **P0-B implementación base:** PASS PARCIAL. Device registry, outbox/inbox extendidos (device/schema/hash), push/pull/ack/status API, validación de revocación y conflicto payload, UI estado sync en dashboard. Falta: worker automático, aplicación dominio remota, cursor monotónico.
+
 ## Actualización 2026-03-13 (Misión P0)
 - **P0-A PostgreSQL/Concurrencia:** CERTIFICADO en PostgreSQL real (cluster temporal aislado PG16, trust local, DB de prueba separada). Resultado: **93 passed, 0 failed, 0 skipped** (`pytest -q` completo con `TEST_POSTGRES=1`), incluyendo 11 tests de concurrencia PG.
 - **P0-B Sync offline-first:** DISEÑADO (ADR). No implementado transporte/inbox.

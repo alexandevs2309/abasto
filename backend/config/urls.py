@@ -16,7 +16,7 @@ from apps.cash.views import TerminalViewSet, CashRegisterViewSet, CashSessionVie
 from apps.sales.views import SaleViewSet
 from apps.inventory.views import InventoryMovementViewSet
 from apps.customers.views import CustomerViewSet
-from apps.sync.views import SyncPushView, SyncPullView, SyncAckView
+from apps.sync.views import SyncPushView, SyncPullView, SyncAckView, DeviceRegisterView, SyncStatusView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 router = DefaultRouter()
@@ -47,6 +47,8 @@ urlpatterns = [
     path("api/v1/sync/push/", SyncPushView.as_view(), name="sync-push"),
     path("api/v1/sync/pull/", SyncPullView.as_view(), name="sync-pull"),
     path("api/v1/sync/ack/", SyncAckView.as_view(), name="sync-ack"),
+    path("api/v1/sync/devices/", DeviceRegisterView.as_view(), name="sync-devices"),
+    path("api/v1/sync/status/", SyncStatusView.as_view(), name="sync-status"),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/v1/", include(router.urls)),

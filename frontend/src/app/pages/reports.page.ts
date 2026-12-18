@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { getBusinessProfile } from '../services/business-profile';
+import { SyncService } from '../services/sync.service';
 
 type Sale = { id:string; sale_number:string; status:string; total:string; created_at:string; };
 type Product = { id:string; sku:string; name:string; stock_qty:string; track_inventory:boolean; is_active:boolean; };
@@ -28,6 +29,17 @@ type Movement = { id:string; created_at:string; product_sku?:string; product_nam
   </div>
 
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
+  <div class="card" style="margin-bottom:12px;">
+    <div class="card-header"><div><h2 class="card-title">Sincronización</h2><p class="card-subtitle">Estado local de outbox/inbox.</p></div><button class="btn btn-ghost btn-sm" (click)="sync.refresh()">Actualizar</button></div>
+    <div class="card-body" *ngIf="sync.status() as s" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
+      <span><strong>Pendientes:</strong> {{s.outbox.pending}}</span>
+      <span><strong>Enviados:</strong> {{s.outbox.sent}}</span>
+      <span><strong>Fallidos:</strong> {{s.outbox.failed}}</span>
+      <span><strong>Inbox:</strong> {{s.inbox.total}}</span>
+      <span class="muted">Último envío: {{s.last_sent_at || '—'}}</span>
+    </div>
+    <div class="card-body" *ngIf="!sync.status()"><span class="muted" style="font-size:13px;">Sin datos aún.</span></div>
+  </div>
 
   <!-- COLMADO: quick actions + simple KPIs -->
   <div *ngIf="profile.dashboardLayout==='quick'" class="dashboard-quick">
@@ -194,6 +206,7 @@ type Movement = { id:string; created_at:string; product_sku?:string; product_nam
 })
 export class ReportsPage implements OnInit {
   auth = inject(AuthService);
+  sync = inject(SyncService);
   private http = inject(HttpClient);
   private router = inject(Router);
   apiBase = this.auth.apiBase;

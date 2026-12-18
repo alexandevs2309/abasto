@@ -67,6 +67,13 @@ Notas: no se accedió a demos privadas, cuentas, ni paneles internos. Las capaci
 - Tauri: `cargo check` **PASS** (esqueleto compilable).
 - PG concurrencia: **NO CERTIFICADA en auditoría previa** (bloqueo auth entorno local). **CERTIFICADA en Misión P0** (ver sección 8).
 
+## 9. Actualización Misión P0-B (2026-03-13)
+- SQLite final: **86 passed, 11 skipped**.
+- PG aislado (scripts/test_postgres_temp.sh): ejecución completa con **EXIT 0**.
+- Frontend build: PASS.
+- Endpoints sync: devices/push/pull/ack/status implementados.
+- Migración aditiva: `sync/0002_syncinbox_payload_hash_syncinbox_schema_version_and_more.py`.
+
 ## 8. Actualización Misión P0 (2026-03-13)
 - PostgreSQL real (temporal aislado, PG16, DB separada, sin tocar credenciales del sistema): **93 passed, 0 failed, 0 skipped**.
 - Concurrencia PG (2 archivos, 11 tests): **11 passed**.

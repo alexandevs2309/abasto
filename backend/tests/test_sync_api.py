@@ -78,3 +78,48 @@ def test_sync_pull_and_ack_outbox():
     assert ack.status_code == 200
     assert ack.data['acked'] >= 1
     assert not SyncOutbox.objects.filter(company=company, id__in=ids, status=SyncOutbox.STATUS_PENDING).exists()
+
+@pytest.mark.django_db
+def test_sync_push_rejects_unknown_schema_and_payload_conflict():
+    owner = User.objects.create_user(username='so10', password='x')
+    company = Company.objects.create(name='C10')
+    Membership.objects.create(user=owner, company=company, role=Membership.ROLE_OWNER, is_active=True)
+    api = APIClient(); api.force_authenticate(user=owner)
+
+    bad_schema = {'company': str(company.id), 'events':[{'event_type':'x.v1','entity_type':'X','entity_id':'1','idempotency_key':'k10','schema_version':99,'payload':{}}]}
+    r = api.post('/api/v1/sync/push/', bad_schema, format='json')
+    assert r.status_code == 200
+    assert r.data['results'][0]['code'] == 'unsupported_schema_version'
+
+    ok = {'company': str(company.id), 'events':[{'event_type':'x.v1','entity_type':'X','entity_id':'1','idempotency_key':'k11','schema_version':1,'payload':{'a':1}}]}
+    r1 = api.post('/api/v1/sync/push/', ok, format='json')
+    assert r1.data['results'][0]['status'] == 'ACK'
+    conflict = {'company': str(company.id), 'events':[{'event_type':'x.v1','entity_type':'X','entity_id':'1','idempotency_key':'k11','schema_version':1,'payload':{'a':2}}]}
+    r2 = api.post('/api/v1/sync/push/', conflict, format='json')
+    assert r2.data['results'][0]['code'] == 'payload_conflict'
+
+
+@pytest.mark.django_db
+def test_sync_device_revoked_and_cross_company_blocked():
+    owner = User.objects.create_user(username='so20', password='x')
+    other = User.objects.create_user(username='so21', password='x')
+    c1 = Company.objects.create(name='C20')
+    c2 = Company.objects.create(name='C21')
+    Membership.objects.create(user=owner, company=c1, role=Membership.ROLE_OWNER, is_active=True)
+    Membership.objects.create(user=other, company=c2, role=Membership.ROLE_OWNER, is_active=True)
+
+    api = APIClient(); api.force_authenticate(user=owner)
+    reg = api.post('/api/v1/sync/devices/', {'company': str(c1.id), 'name': 'Caja 1'}, format='json')
+    assert reg.status_code == 201
+    device_id = reg.data['id']
+
+    # cross-company cannot use device
+    api2 = APIClient(); api2.force_authenticate(user=other)
+    r = api2.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k20','payload':{}}]}, format='json')
+    assert r.status_code == 403
+
+    # revoke device
+    from apps.sync.models import Device
+    Device.objects.filter(id=device_id).update(is_active=False)
+    r2 = api.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k21','payload':{}}]}, format='json')
+    assert r2.status_code == 403
