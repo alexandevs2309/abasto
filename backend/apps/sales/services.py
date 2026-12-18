@@ -9,6 +9,7 @@ from apps.cash.models import CashSession, CashMovement, Terminal
 from apps.catalog.models import Product
 from apps.inventory.models import InventoryMovement
 from apps.audit.services import log_action
+from apps.sync.services import enqueue_outbox
 from apps.customers.models import Customer, CustomerLedgerEntry
 from .models import Sale, SaleLine, Payment
 
@@ -284,6 +285,11 @@ def confirm_sale(*, user, data: dict) -> Sale:
         entity_id=sale.id,
         after={'sale_number': sale.sale_number, 'total': str(total), 'branch': str(branch.id), 'terminal': str(terminal.id)},
     )
+    enqueue_outbox(
+        company=company, branch=branch, entity_type='Sale', entity_id=str(sale.id),
+        event_type='sale.confirmed', idempotency_key=f'sale.confirmed:{sale.id}',
+        payload={'sale_id': str(sale.id), 'sale_number': sale.sale_number, 'total': str(total), 'status': sale.status}
+    )
     return sale
 
 
@@ -353,6 +359,9 @@ def void_sale(*, user, sale: Sale, reason: str = '', idempotency_key: str = '') 
     sale.notes = (sale.notes + f'\n[VOID] {reason}').strip()
     sale.save(update_fields=['status', 'voided_at', 'notes', 'updated_at'])
     log_action(actor=user, company=sale.company, action='sale.voided', entity_type='Sale', entity_id=sale.id, after={'reason': reason, 'sale_number': sale.sale_number, 'refund_policy': 'cash_movements_only; non_cash_marked_voided_no_external_refund'})
+    enqueue_outbox(company=sale.company, branch=sale.branch, entity_type='Sale', entity_id=str(sale.id),
+                   event_type='sale.voided', idempotency_key=f'sale.voided:{sale.id}',
+                   payload={'sale_id': str(sale.id), 'sale_number': sale.sale_number, 'status': sale.status, 'reason': reason})
     return sale
 
 
@@ -483,4 +492,7 @@ def create_sale_return(*, user, sale: Sale, data: dict):
 
     log_action(actor=user, company=sale.company, action='sale.returned', entity_type='SaleReturn', entity_id=sr.id,
                after={'sale': str(sale.id), 'total_refund': str(total_refund), 'refund_method': refund_method, 'reason': reason})
+    enqueue_outbox(company=sale.company, branch=sale.branch, entity_type='SaleReturn', entity_id=str(sr.id),
+                   event_type='sale.returned', idempotency_key=f'sale.returned:{sr.id}',
+                   payload={'sale_id': str(sale.id), 'return_id': str(sr.id), 'total_refund': str(total_refund), 'refund_method': refund_method})
     return sr
