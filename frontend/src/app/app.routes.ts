@@ -4,6 +4,7 @@ import { operationalGuard } from './guards/operational.guard';
 import { LoginPage } from './pages/login.page';
 import { PosPage } from './pages/pos.page';
 import { SetupPage } from './pages/setup.page';
+import { BusinessSetupPage } from './pages/business-setup.page';
 import { CatalogPage } from './pages/catalog.page';
 import { InventoryPage } from './pages/inventory.page';
 import { SalesPage } from './pages/sales.page';
@@ -28,6 +29,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: 'setup', component: SetupPage },
+      { path: 'business-setup', component: BusinessSetupPage },
       { path: 'pos', component: PosPage, canActivate: [operationalGuard] },
       { path: 'catalog', component: CatalogPage },
       { path: 'inventory', component: InventoryPage },

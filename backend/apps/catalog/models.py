@@ -34,6 +34,7 @@ class Product(UUIDModel, TimeStampedModel):
     barcode = models.CharField(max_length=64, blank=True)
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
+    image = models.ImageField(upload_to='products/', null=True, blank=True)
     sale_unit = models.CharField(max_length=16, choices=UNIT_CHOICES, default=UNIT_UND)
     purchase_unit = models.CharField(max_length=16, choices=UNIT_CHOICES, default=UNIT_UND)
     purchase_to_sale_factor = models.DecimalField(max_digits=12, decimal_places=4, default=Decimal('1.0000'), validators=[MinValueValidator(Decimal('0.0001'))])

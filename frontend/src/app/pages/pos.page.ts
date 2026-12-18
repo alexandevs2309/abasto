@@ -1,11 +1,12 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, ViewChild, ElementRef, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { getBusinessProfile } from '../services/business-profile';
 
-type Product = { id: string; name: string; sku: string; barcode: string; price: string; stock_qty: string; company: string };
+type Product = { id: string; name: string; sku: string; barcode: string; price: string; stock_qty: string; company: string; category_name?: string; image?: string | null; };
 type CartLine = { product: Product; quantity: number; discount_amount: number };
 type Sale = { id: string; sale_number: string; status: string; total: string; created_at: string };
 
@@ -13,215 +14,310 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-  <div class="page-header">
-    <div>
-      <h1 class="page-title">Punto de venta</h1>
-      <p class="page-sub">Registra ventas, cobra y gestiona la sesión de caja.</p>
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      <span class="badge" [class.badge-success]="cashSessionId" [class.badge-danger]="!cashSessionId">
-        {{cashSessionId ? 'Caja abierta' : 'Caja cerrada'}}
-      </span>
-      <span class="kbd-hint" *ngIf="auth.branchId()">Sucursal activa</span>
-    </div>
-  </div>
-
-  <div *ngIf="error" class="alert alert-error">{{error}}</div>
-  <div *ngIf="notice" class="alert alert-success">{{notice}}</div>
-
-  <div class="pos-grid">
-    <div class="pos-col">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Sesión de caja</h2>
-          <span class="badge" [class.badge-success]="cashSessionId" [class.badge-danger]="!cashSessionId">{{cashSessionId ? 'Abierta' : 'Cerrada'}}</span>
-        </div>
-        <div class="card-body">
-          <div style="display:grid;gap:10px;margin-bottom:14px;">
-            <div style="display:flex;justify-content:space-between;gap:8px;"><span class="muted">Sucursal</span><strong>{{branchName || '—'}}</strong></div>
-            <div style="display:flex;justify-content:space-between;gap:8px;"><span class="muted">Terminal</span><strong>{{terminalName || '—'}}</strong></div>
-            <div style="display:flex;justify-content:space-between;gap:8px;"><span class="muted">Caja</span><strong>{{cashRegisterName || '—'}}</strong></div>
-          </div>
-          <div *ngIf="cashSessionId" class="alert alert-success" style="margin-bottom:12px;">Sesión activa. Puedes registrar ventas.</div>
-          <div class="field">
-            <label class="label">Conteo de cierre</label>
-            <input class="input" [(ngModel)]="countedAmount" type="number" min="0">
-          </div>
-          <button class="btn" (click)="closeCash()" [disabled]="!cashSessionId || loadingCash" style="width:100%;justify-content:center;">{{loadingCash ? 'Procesando...' : 'Cerrar caja'}}</button>
-          <button class="btn btn-ghost" (click)="goSetup()" style="width:100%;justify-content:center;margin-top:8px;">Cambiar contexto</button>
-        </div>
+  <div class="pos-screen" [class.pos-variant-large]="profile.variant==='large'" [class.pos-variant-compact]="profile.variant==='compact'" [class.pos-layout-counter]="profile.posLayout==='counter'" [class.pos-layout-hybrid]="profile.posLayout==='hybrid'" [class.pos-layout-scanner]="profile.posLayout==='scanner'">
+    <div class="pos-topbar">
+      <div>
+        <p class="eyebrow">Modo {{profile.label}} · POS</p>
+        <h1 class="page-title" style="margin:0;">Punto de venta</h1>
+        <p class="muted" style="margin:2px 0 0;font-size:12px;font-weight:700;color:var(--primary);">
+          {{profile.posLayout==='counter' ? 'Mostrador grande · venta rápida' : (profile.posLayout==='scanner' ? 'Caja de escáner · alta densidad' : 'Híbrido · equilibrio velocidad/control')}}
+        </p>
       </div>
-
-      <div class="card">
-        <div class="card-header"><h2 class="card-title">Resumen</h2></div>
-        <div class="card-body">
-          <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span class="muted">Artículos</span><strong>{{cart.length}}</strong></div>
-          <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span class="muted">Total</span><strong style="font-size:20px;">{{ total() | number:'1.2-2' }}</strong></div>
-          <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span class="muted">Pagado</span><span>{{ paid() | number:'1.2-2' }}</span></div>
-          <div style="display:flex;justify-content:space-between;"><span class="muted">Cambio</span><span>{{ change() | number:'1.2-2' }}</span></div>
-          <p *ngIf="lastSale" class="muted" style="margin:12px 0 0;font-size:12px;">Última venta: {{lastSale.sale_number}}</p>
-        </div>
+      <div class="pos-topbar-meta">
+        <span class="badge" [class.badge-success]="cashSessionId" [class.badge-danger]="!cashSessionId">{{cashSessionId ? 'Caja abierta' : 'Caja cerrada'}}</span>
+        <span class="badge" [class.badge-success]="profile.id==='colmado'" [class.badge-info]="profile.id==='minimarket'" [class.badge-warn]="profile.id==='supermarket'">Modo {{profile.label}}</span>
+        <span class="context-pill" *ngIf="branchName"><span class="muted">Sucursal</span> <strong>{{branchName}}</strong></span>
+        <span class="context-pill" *ngIf="terminalName"><span class="muted">Terminal</span> <strong>{{terminalName}}</strong></span>
+        <a class="btn btn-ghost btn-sm" routerLink="/cash">Caja</a>
+        <button class="btn btn-ghost btn-sm" (click)="goSetup()">Cambiar contexto</button>
       </div>
     </div>
 
-    <div class="pos-col">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Productos</h2>
-          <span class="muted" style="font-size:12px;">{{products.length}} resultados</span>
-        </div>
-        <div class="card-body">
-          <div style="display:flex;gap:8px;margin-bottom:12px;">
-            <input class="input" [(ngModel)]="search" placeholder="Buscar por nombre, SKU o código" (keyup.enter)="loadProducts()">
-            <button class="btn" (click)="loadProducts()">Buscar</button>
+    <div *ngIf="error" class="alert alert-error">{{error}}</div>
+    <div *ngIf="notice" class="alert alert-success">{{notice}}</div>
+
+    <!-- ==================== COLMADO: MOSTRADOR GRANDE ==================== -->
+    <div *ngIf="profile.posLayout==='counter'" class="pos-counter-layout">
+      <div class="pos-counter-products">
+        <div class="card">
+          <div class="card-body" style="padding:14px;">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+              <div class="field" style="margin:0;flex:1;min-width:220px;">
+                <label class="label">Buscar producto</label>
+                <input #searchInput class="input" style="min-height:52px;font-size:18px;" [(ngModel)]="search" [placeholder]="profile.posSearchPlaceholder" (keyup.enter)="loadProducts()" autofocus>
+              </div>
+              <button class="btn btn-primary" style="min-height:52px;" (click)="loadProducts()">Buscar</button>
+              <select class="input" style="max-width:220px;min-height:52px;" [(ngModel)]="selectedCategory" (ngModelChange)="applyCategoryFilter()">
+                <option value="">Todas las categorías</option>
+                <option *ngFor="let c of categories" [value]="c">{{c}}</option>
+              </select>
+            </div>
           </div>
-          <div class="table-wrap">
+        </div>
+
+        <div class="pos-counter-grid">
+          <button type="button" class="pos-big-tile" *ngFor="let p of visibleProducts()" (click)="addToCart(p)">
+            <div class="pos-big-tile-icon" *ngIf="!p.image">📦</div>
+            <img *ngIf="p.image" [src]="p.image" [alt]="p.name" class="pos-big-tile-img">
+            <div class="pos-big-tile-name">{{p.name}}</div>
+            <div class="pos-big-tile-price">RD$ {{(+p.price) | number:'1.2-2'}}</div>
+            <div class="pos-big-tile-stock" [class.out]="+p.stock_qty<=0">Existencia: {{p.stock_qty}}</div>
+            <div class="pos-big-tile-add">AGREGAR</div>
+          </button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+          <button class="btn" (click)="showAllProducts=!showAllProducts">{{showAllProducts ? 'Ver menos' : 'Ver más productos'}}</button>
+          <a class="btn btn-secondary" routerLink="/customers">Fiado / Cliente</a>
+        </div>
+      </div>
+
+      <div class="pos-counter-cart">
+        <div class="card" style="height:100%;">
+          <div class="card-header"><div><h2 class="card-title" style="font-size:18px;">Carrito</h2><p class="card-subtitle">{{cart.length}} artículo(s)</p></div><button class="btn btn-ghost btn-sm" (click)="clearCart()" [disabled]="cart.length===0">Vaciar</button></div>
+          <div class="card-body" style="padding:12px;overflow:auto;max-height:320px;">
+            <div *ngFor="let l of cart; let i=index" class="pos-counter-line">
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:16px;">{{l.product.name}}</div>
+                <div class="muted" style="font-size:12px;">RD$ {{(+l.product.price)|number:'1.2-2'}}</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button class="btn btn-secondary" style="min-width:44px;min-height:44px;" (click)="dec(i)">-</button>
+                <strong style="min-width:28px;text-align:center;font-size:18px;">{{l.quantity}}</strong>
+                <button class="btn btn-secondary" style="min-width:44px;min-height:44px;" (click)="inc(i)">+</button>
+              </div>
+              <div style="font-weight:800;font-size:18px;">RD$ {{((+l.product.price*l.quantity)-(+l.discount_amount||0))|number:'1.2-2'}}</div>
+              <button class="btn btn-ghost btn-sm" (click)="removeLine(i)">Quitar</button>
+            </div>
+            <div *ngIf="cart.length===0" class="empty">Toca un producto para agregarlo.</div>
+          </div>
+          <div class="card-body" style="border-top:1px solid var(--border);padding:16px;">
+            <div class="pos-counter-total">
+              <div class="muted" style="font-size:13px;font-weight:700;text-transform:uppercase;">Total</div>
+              <div class="pos-counter-total-value">RD$ {{ total() | number:'1.2-2' }}</div>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label class="label">Monto recibido (efectivo)</label>
+              <input class="input" style="min-height:52px;font-size:22px;font-weight:700;" [(ngModel)]="cashPay" type="number" min="0">
+            </div>
+            <div class="pos-numpad">
+              <button class="btn" *ngFor="let n of ['7','8','9','4','5','6','1','2','3','0','.','⌫']" (click)="numpadPress(n)">{{n}}</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+              <button class="btn btn-secondary" style="flex:1;" (click)="setExactCash()">Exacto</button>
+              <button class="btn btn-ghost" style="flex:1;" (click)="numpadClear()">Limpiar</button>
+            </div>
+            <div class="pos-change-box" [class.positive]="change()>=0" style="margin-top:10px;">
+              <span>Cambio</span><strong>RD$ {{ change() | number:'1.2-2' }}</strong>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label class="label">Cliente (fiado)</label>
+              <select class="input" [(ngModel)]="selectedCustomerId">
+                <option value="">Sin cliente</option>
+                <option *ngFor="let c of customers" [value]="c.id">{{c.name}} ({{c.phone || 's/tel'}})</option>
+              </select>
+            </div>
+            <div class="field"><label class="label">Crédito (fiado)</label><input class="input" [(ngModel)]="creditPay" type="number" min="0"></div>
+            <button class="btn btn-primary pos-counter-pay-btn" (click)="confirmSale()" [disabled]="submitting || !cashSessionId || cart.length===0">
+              {{submitting ? 'Procesando...' : 'COBRAR'}}
+            </button>
+            <div *ngIf="lastSale" class="pos-post-sale" style="margin-top:10px;">
+              <div><div style="font-weight:800;color:var(--success);">Venta confirmada</div><div style="font-size:20px;font-weight:800;">{{lastSale.sale_number}}</div></div>
+              <div style="display:flex;gap:8px;"><a class="btn btn-primary btn-sm" [routerLink]="['/sales', lastSale.id, 'ticket']">Ticket</a><button class="btn btn-secondary btn-sm" (click)="newSale()">Nueva venta</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MINIMARKET: HÍBRIDO ==================== -->
+    <div *ngIf="profile.posLayout==='hybrid'" class="pos-hybrid-layout">
+      <div class="pos-hybrid-products">
+        <div class="card">
+          <div class="card-body" style="padding:14px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input #searchInput class="input" style="flex:1;min-width:220px;" [(ngModel)]="search" [placeholder]="profile.posSearchPlaceholder" (keyup.enter)="loadProducts()" autofocus>
+              <button class="btn btn-primary" (click)="loadProducts()">Buscar</button>
+              <button class="btn" (click)="search=''; loadProducts()">Limpiar</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+              <button class="btn btn-sm" [class.btn-primary]="selectedCategory===''" (click)="selectedCategory=''; applyCategoryFilter()">Todas</button>
+              <button class="btn btn-sm" *ngFor="let c of categories.slice(0,8)" [class.btn-primary]="selectedCategory===c" (click)="selectedCategory=c; applyCategoryFilter()">{{c}}</button>
+            </div>
+          </div>
+        </div>
+        <div class="pos-hybrid-grid">
+          <button type="button" class="pos-mid-tile" *ngFor="let p of filteredProductsList()" (click)="addToCart(p)">
+            <div class="pos-mid-tile-icon" *ngIf="!p.image">📦</div>
+            <img *ngIf="p.image" [src]="p.image" [alt]="p.name" class="pos-mid-tile-img">
+            <div class="pos-mid-tile-name">{{p.name}}</div>
+            <div class="pos-mid-tile-price">RD$ {{(+p.price)|number:'1.2-2'}}</div>
+            <div class="muted" style="font-size:11px;">Stock: {{p.stock_qty}}</div>
+          </button>
+          <div *ngIf="filteredProductsList().length===0" class="empty" style="grid-column:1/-1;">Busca productos para agregarlos.</div>
+        </div>
+      </div>
+      <div class="pos-hybrid-cart">
+        <div class="card">
+          <div class="card-header"><div><h2 class="card-title">Carrito</h2><p class="card-subtitle">{{cart.length}} artículo(s)</p></div><button class="btn btn-ghost btn-sm" (click)="clearCart()">Vaciar</button></div>
+          <div class="table-wrap" style="max-height:340px;overflow:auto;">
             <table>
-              <thead><tr><th>SKU</th><th>Producto</th><th>Precio</th><th>Stock</th><th></th></tr></thead>
+              <thead><tr><th>Producto</th><th>Cant.</th><th class="num">Total</th><th></th></tr></thead>
               <tbody>
-                <tr *ngFor="let p of products">
-                  <td style="font-family:var(--mono);font-size:12px;">{{p.sku}}</td>
-                  <td>{{p.name}}</td>
-                  <td>{{p.price}}</td>
-                  <td>{{p.stock_qty}}</td>
-                  <td style="text-align:right;"><button class="btn" (click)="addToCart(p)">Agregar</button></td>
+                <tr *ngFor="let l of cart; let i=index">
+                  <td><div style="font-weight:600;">{{l.product.name}}</div><div class="muted" style="font-size:11px;">{{l.product.sku}}</div></td>
+                  <td>
+                    <div style="display:flex;gap:4px;align-items:center;">
+                      <button class="btn btn-ghost btn-sm" (click)="dec(i)">-</button>
+                      <input class="input input-sm" type="number" [(ngModel)]="l.quantity" min="1" (ngModelChange)="syncCash()" style="width:56px;text-align:center;">
+                      <button class="btn btn-ghost btn-sm" (click)="inc(i)">+</button>
+                    </div>
+                  </td>
+                  <td class="num"><strong>{{((+l.product.price*l.quantity)-(+l.discount_amount||0))|number:'1.2-2'}}</strong></td>
+                  <td><button class="btn btn-ghost btn-sm" (click)="removeLine(i)">×</button></td>
                 </tr>
-                <tr *ngIf="products.length===0"><td colspan="5" class="empty">Busca productos para agregarlos a la venta.</td></tr>
+                <tr *ngIf="cart.length===0"><td colspan="4" class="empty">Carrito vacío.</td></tr>
               </tbody>
             </table>
           </div>
-        </div>
-      </div>
-
-      <div class="card" id="carrito">
-        <div class="card-header"><h2 class="card-title">Carrito</h2></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Desc.</th><th>Subtotal</th><th></th></tr></thead>
-            <tbody>
-              <tr *ngFor="let l of cart; let i=index">
-                <td>{{l.product.name}}</td>
-                <td><input class="input" type="number" [(ngModel)]="l.quantity" min="1" style="width:80px;padding:6px 8px;"></td>
-                <td>{{l.product.price}}</td>
-                <td><input class="input" type="number" [(ngModel)]="l.discount_amount" min="0" style="width:90px;padding:6px 8px;"></td>
-                <td>{{ ((+l.product.price * l.quantity) - (+l.discount_amount||0)) | number:'1.2-2' }}</td>
-                <td><button class="btn btn-ghost" (click)="removeLine(i)">Quitar</button></td>
-              </tr>
-              <tr *ngIf="cart.length===0"><td colspan="6" class="empty">No hay productos en el carrito.</td></tr>
-            </tbody>
-          </table>
+          <div class="card-body" style="border-top:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;font-size:20px;font-weight:800;margin-bottom:10px;"><span>Total</span><span>RD$ {{total()|number:'1.2-2'}}</span></div>
+            <div class="pos-pay-grid">
+              <div class="field"><label class="label">Efectivo</label><input class="input" [(ngModel)]="cashPay" type="number" min="0"></div>
+              <div class="field"><label class="label">Tarjeta</label><input class="input" [(ngModel)]="cardPay" type="number" min="0"></div>
+              <div class="field"><label class="label">Transferencia</label><input class="input" [(ngModel)]="transferPay" type="number" min="0"></div>
+              <div class="field"><label class="label">Crédito</label><input class="input" [(ngModel)]="creditPay" type="number" min="0"></div>
+            </div>
+            <div class="field"><label class="label">Cliente (fiado)</label>
+              <select class="input" [(ngModel)]="selectedCustomerId"><option value="">Sin cliente</option><option *ngFor="let c of customers" [value]="c.id">{{c.name}}</option></select>
+            </div>
+            <div class="pos-change-box" [class.positive]="change()>=0"><span>Cambio</span><strong>RD$ {{change()|number:'1.2-2'}}</strong></div>
+            <button class="btn btn-primary pos-confirm-btn" (click)="confirmSale()" [disabled]="submitting || !cashSessionId || cart.length===0">{{submitting ? 'Procesando...' : 'COBRAR / CONFIRMAR VENTA'}}</button>
+            <div *ngIf="lastSale" class="pos-post-sale" style="margin-top:10px;"><div><div style="font-weight:800;color:var(--success);">Venta confirmada</div><div>{{lastSale.sale_number}}</div></div><div style="display:flex;gap:8px;"><a class="btn btn-primary btn-sm" [routerLink]="['/sales', lastSale.id, 'ticket']">Ticket</a><button class="btn btn-secondary btn-sm" (click)="newSale()">Nueva venta</button></div></div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="pos-col">
-      <div class="card" id="cobro">
-        <div class="card-header"><h2 class="card-title">Cobro</h2></div>
-        <div class="card-body">
-          <div class="field">
-            <label class="label">Efectivo</label>
-            <input class="input" [(ngModel)]="cashPay" type="number" min="0">
+    <!-- ==================== SUPERMERCADO: CAJA ESCÁNER ==================== -->
+    <div *ngIf="profile.posLayout==='scanner'" class="pos-scanner-layout">
+      <div class="pos-scanner-main">
+        <div class="card">
+          <div class="card-body" style="padding:10px 12px;">
+            <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
+              <div class="field" style="margin:0;flex:1;min-width:260px;">
+                <label class="label">Escanear código de barras / SKU</label>
+                <input #searchInput class="input" style="min-height:44px;font-size:16px;font-family:var(--mono);" [(ngModel)]="search" placeholder="Escanee o escriba código y Enter..." (keyup.enter)="loadProducts()" autofocus>
+              </div>
+              <div class="field" style="margin:0;width:110px;">
+                <label class="label">Cantidad</label>
+                <input #qtyInput class="input" type="number" min="1" [(ngModel)]="scanQty" style="min-height:44px;">
+              </div>
+              <button class="btn btn-primary" style="min-height:44px;" (click)="loadProducts()">Agregar</button>
+              <button class="btn" style="min-height:44px;" (click)="focusSearch()">F2 Buscar</button>
+            </div>
           </div>
-          <div class="field">
-            <label class="label">Tarjeta</label>
-            <input class="input" [(ngModel)]="cardPay" type="number" min="0">
+        </div>
+        <div class="card" style="flex:1;">
+          <div class="table-wrap pos-scanner-table-wrap">
+            <table class="pos-scan-table">
+              <thead><tr><th>#</th><th>Código/SKU</th><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th><th></th></tr></thead>
+              <tbody>
+                <tr *ngFor="let l of cart; let i=index" (click)="selectedLineIndex=i" [class.selected]="selectedLineIndex===i" style="cursor:pointer;">
+                  <td class="mono">{{i+1}}</td>
+                  <td class="mono" style="font-size:12px;">{{l.product.barcode || l.product.sku}}</td>
+                  <td>{{l.product.name}}</td>
+                  <td class="num">
+                    <input class="input input-sm" type="number" min="1" [(ngModel)]="l.quantity" (ngModelChange)="syncCash()" style="width:72px;text-align:center;">
+                  </td>
+                  <td class="num mono">{{(+l.product.price)|number:'1.2-2'}}</td>
+                  <td class="num"><strong>{{((+l.product.price*l.quantity)-(+l.discount_amount||0))|number:'1.2-2'}}</strong></td>
+                  <td><button class="btn btn-ghost btn-sm" (click)="removeLine(i); $event.stopPropagation()">×</button></td>
+                </tr>
+                <tr *ngIf="cart.length===0"><td colspan="7" class="empty">Escanee un código de barras para comenzar.</td></tr>
+              </tbody>
+            </table>
           </div>
-          <div class="field">
-            <label class="label">Transferencia</label>
-            <input class="input" [(ngModel)]="transferPay" type="number" min="0">
-          </div>
-          <div class="field">
-            <label class="label">Crédito (fiado)</label>
-            <input class="input" [(ngModel)]="creditPay" type="number" min="0">
-          </div>
-          <div class="field">
-            <label class="label">Cliente (requerido para fiado)</label>
-            <select class="input" [(ngModel)]="selectedCustomerId">
-              <option value="">Sin cliente</option>
-              <option *ngFor="let c of customers" [value]="c.id">{{c.name}} ({{c.phone || 's/tel'}}) - saldo: {{c.balance}}</option>
-            </select>
-          </div>
-          <div style="padding:12px;background:var(--bg-subtle);border-radius:6px;margin-bottom:14px;">
-            <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span class="muted">Total a cobrar</span><strong>{{ total() | number:'1.2-2' }}</strong></div>
-            <div style="display:flex;justify-content:space-between;"><span class="muted">Cambio</span><strong>{{ change() | number:'1.2-2' }}</strong></div>
-          </div>
-          <button class="btn btn-primary" (click)="confirmSale()" [disabled]="submitting || !cashSessionId || cart.length===0" style="width:100%;justify-content:center;padding:12px;">
-            {{submitting ? 'Procesando venta...' : 'Confirmar venta'}}
-          </button>
-          <p class="muted" style="font-size:12px;margin:10px 0 0;">La confirmación y los totales finales se validan en el servidor.</p>
-          <div *ngIf="lastSale" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <span class="badge badge-success">Venta {{lastSale.sale_number}}</span>
-            <a class="btn" [routerLink]="['/sales', lastSale.id, 'ticket']">Imprimir ticket</a>
+          <div class="card-body" style="padding:8px 12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--text-muted);">
+            <span>Líneas: <strong>{{cart.length}}</strong></span>
+            <span>Artículos: <strong>{{cartItemCount()}}</strong></span>
+            <span>Caja: <strong>{{cashSessionId ? 'Abierta' : 'Cerrada'}}</strong></span>
           </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Ventas recientes</h2>
-          <button class="btn btn-ghost" (click)="loadSales()">Actualizar</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Número</th><th>Estado</th><th>Total</th></tr></thead>
-            <tbody>
-              <tr *ngFor="let s of sales" (click)="viewSale(s.id)" style="cursor:pointer;">
-                <td style="font-family:var(--mono);font-size:12px;">{{s.sale_number}}</td>
-                <td><span class="badge" [class.badge-success]="s.status==='CONFIRMED'" [class.badge-danger]="s.status==='VOIDED'">{{s.status}}</span></td>
-                <td>{{s.total}}</td>
-              </tr>
-              <tr *ngIf="sales.length===0"><td colspan="3" class="empty">No hay ventas registradas.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div *ngIf="selectedSale" style="padding:14px 16px;border-top:1px solid var(--border);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-            <div>
-              <div class="label" style="margin-bottom:4px;">Detalle de venta</div>
-              <div style="font-weight:600;">{{selectedSale.sale_number || selectedSale.id}}</div>
+      <div class="pos-scanner-side">
+        <div class="card">
+          <div class="card-body" style="padding:14px;">
+            <div class="muted" style="font-size:11px;text-transform:uppercase;font-weight:700;">Total</div>
+            <div style="font-size:38px;font-weight:900;line-height:1;color:var(--text);margin:6px 0 12px;">RD$ {{total()|number:'1.2-2'}}</div>
+            <div class="field"><label class="label">Descuento línea</label><input #discountInput class="input" type="number" min="0" [ngModel]="selectedLine()?.discount_amount || 0" (ngModelChange)="setSelectedDiscount($event)"></div>
+            <div class="field"><label class="label">Efectivo</label><input class="input" [(ngModel)]="cashPay" type="number" min="0"></div>
+            <div class="field"><label class="label">Tarjeta</label><input class="input" [(ngModel)]="cardPay" type="number" min="0"></div>
+            <div class="field"><label class="label">Transferencia</label><input class="input" [(ngModel)]="transferPay" type="number" min="0"></div>
+            <div class="field"><label class="label">Crédito</label><input class="input" [(ngModel)]="creditPay" type="number" min="0"></div>
+            <div class="field"><label class="label">Cliente</label>
+              <select class="input" [(ngModel)]="selectedCustomerId"><option value="">Sin cliente</option><option *ngFor="let c of customers" [value]="c.id">{{c.name}}</option></select>
             </div>
-            <span class="badge" [class.badge-success]="selectedSale.status==='CONFIRMED'" [class.badge-danger]="selectedSale.status==='VOIDED'">{{selectedSale.status}}</span>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;margin-bottom:10px;">
-            <div><span class="muted">Fecha:</span> {{selectedSale.created_at | date:'short'}}</div>
-            <div><span class="muted">Total:</span> <strong>{{selectedSale.total}}</strong></div>
-            <div *ngIf="selectedSale.subtotal"><span class="muted">Subtotal:</span> {{selectedSale.subtotal}}</div>
-            <div *ngIf="selectedSale.discount_total"><span class="muted">Descuento:</span> {{selectedSale.discount_total}}</div>
-            <div *ngIf="selectedSale.tax_total"><span class="muted">Impuesto:</span> {{selectedSale.tax_total}}</div>
-            <div *ngIf="selectedSale.amount_paid"><span class="muted">Pagado:</span> {{selectedSale.amount_paid}}</div>
-          </div>
-          <div *ngIf="selectedSale.lines?.length" style="margin-bottom:10px;">
-            <div class="label" style="margin-bottom:6px;">Productos</div>
-            <div *ngFor="let l of selectedSale.lines" style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);">
-              <span>{{l.product_name || l.sku || 'Producto'}} x {{l.quantity}}</span>
-              <span>{{l.line_total || l.total}}</span>
-            </div>
-          </div>
-          <div *ngIf="selectedSale.payments?.length">
-            <div class="label" style="margin-bottom:6px;">Pagos</div>
-            <div *ngFor="let p of selectedSale.payments" style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;">
-              <span>{{p.method}}</span>
-              <span>{{p.amount}}</span>
-            </div>
+            <div class="pos-change-box" [class.positive]="change()>=0"><span>Cambio</span><strong>RD$ {{change()|number:'1.2-2'}}</strong></div>
+            <button class="btn btn-primary pos-confirm-btn" style="margin-top:10px;" (click)="confirmSale()" [disabled]="submitting || !cashSessionId || cart.length===0">{{submitting ? 'Procesando...' : 'F10 COBRAR'}}</button>
+            <div *ngIf="lastSale" class="pos-post-sale" style="margin-top:10px;"><div><div style="font-weight:800;color:var(--success);">Confirmada</div><div class="mono">{{lastSale.sale_number}}</div></div><a class="btn btn-primary btn-sm" [routerLink]="['/sales', lastSale.id, 'ticket']">Ticket</a></div>
           </div>
         </div>
       </div>
     </div>
-  </div>
-
-  <div class="mobile-pos-bar">
-    <div>
-      <div style="font-size:12px;color:var(--text-muted);">Carrito</div>
-      <strong>{{cart.length}} art. · {{ total() | number:'1.2-2' }}</strong>
+    <div *ngIf="profile.posLayout==='scanner'" class="pos-scan-shortcuts">
+      <span><strong>F2</strong> Buscar</span>
+      <span><strong>F4</strong> Cantidad</span>
+      <span><strong>F8</strong> Descuento</span>
+      <span><strong>F10</strong> Cobrar</span>
+      <span><strong>Supr</strong> Quitar línea</span>
+      <span><strong>Esc</strong> Limpiar búsqueda</span>
     </div>
-    <div style="display:flex;gap:8px;">
-      <button class="btn" (click)="scrollTo('carrito')">Carrito</button>
-      <button class="btn btn-primary" (click)="scrollTo('cobro')">Cobrar</button>
+
+    <!-- Shared: recent sales / detail (all layouts) -->
+    <div class="card" style="margin-top:18px;">
+      <div class="card-header"><h2 class="card-title">Ventas recientes</h2><button class="btn btn-ghost btn-sm" (click)="loadSales()">Actualizar</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Número</th><th>Estado</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let s of sales" (click)="viewSale(s.id)" style="cursor:pointer;">
+              <td class="mono" style="font-size:12px;">{{s.sale_number}}</td>
+              <td><span class="badge" [class.badge-success]="s.status==='CONFIRMED'" [class.badge-danger]="s.status==='VOIDED'">{{s.status}}</span></td>
+              <td class="num">{{s.total | number:'1.2-2'}}</td>
+            </tr>
+            <tr *ngIf="sales.length===0"><td colspan="3" class="empty">No hay ventas registradas.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div *ngIf="selectedSale" style="padding:14px 16px;border-top:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+          <div><div class="label" style="margin-bottom:4px;">Detalle de venta</div><div style="font-weight:600;">{{selectedSale.sale_number || selectedSale.id}}</div></div>
+          <span class="badge" [class.badge-success]="selectedSale.status==='CONFIRMED'" [class.badge-danger]="selectedSale.status==='VOIDED'">{{selectedSale.status}}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px;margin-bottom:10px;">
+          <div><span class="muted">Fecha:</span> {{selectedSale.created_at | date:'short'}}</div>
+          <div><span class="muted">Total:</span> <strong>{{selectedSale.total}}</strong></div>
+          <div *ngIf="selectedSale.amount_paid"><span class="muted">Pagado:</span> {{selectedSale.amount_paid}}</div>
+        </div>
+        <div *ngIf="selectedSale.lines?.length" style="margin-bottom:10px;">
+          <div class="label" style="margin-bottom:6px;">Productos</div>
+          <div *ngFor="let l of selectedSale.lines" style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);"><span>{{l.product_name || l.sku || 'Producto'}} x {{l.quantity}}</span><span>{{l.line_total || l.total}}</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mobile-pos-bar">
+      <div><div style="font-size:12px;color:var(--text-muted);">Total</div><strong>RD$ {{ total() | number:'1.2-2' }}</strong></div>
+      <div style="display:flex;gap:8px;"><button class="btn" (click)="scrollTo('carrito')">Carrito</button><button class="btn btn-primary" (click)="scrollTo('cobro')">Cobrar</button></div>
     </div>
   </div>
   `,
 })
 export class PosPage implements OnInit {
+  @ViewChild('searchInput') searchInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('qtyInput') qtyInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('discountInput') discountInput?: ElementRef<HTMLInputElement>;
   auth = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
@@ -232,12 +328,23 @@ export class PosPage implements OnInit {
   openingAmount=1000; countedAmount=0; search=''; products:Product[]=[]; cart:CartLine[]=[]; sales:Sale[]=[]; selectedSale:any=null;
   cashPay=0; cardPay=0; transferPay=0; creditPay=0; submitting=false; loadingCash=false; lastSale:any=null;
   customers:any[]=[]; selectedCustomerId='';
+  selectedCategory=''; showAllProducts=false; scanQty=1; selectedLineIndex=0;
+
+  get profile() { return getBusinessProfile(this.auth.businessType()); }
+  get categories(): string[] {
+    const set = new Set<string>();
+    for (const p of this.products) { if (p.category_name) set.add(p.category_name); }
+    return Array.from(set);
+  }
 
   ngOnInit() { this.applyContext(); this.bootstrap(); }
+  ngAfterViewInit() { setTimeout(()=>this.focusSearch(), 150); }
+  focusSearch() { try { this.searchInput?.nativeElement?.focus(); this.searchInput?.nativeElement?.select(); } catch {} }
   private h() { return this.auth.headers(); }
   total() { return this.cart.reduce((s,l)=> s + ((+l.product.price*l.quantity) - (+l.discount_amount||0)), 0); }
   paid() { return (+this.cashPay||0)+(+this.cardPay||0)+(+this.transferPay||0)+(+this.creditPay||0); }
   change() { return Math.max(0, (+this.cashPay||0) - Math.max(0, this.total() - (+this.cardPay||0) - (+this.transferPay||0) - (+this.creditPay||0))); }
+  cartItemCount() { return this.cart.reduce((s,l)=>s + (+l.quantity||0), 0); }
 
   applyContext() {
     this.terminalId = this.auth.terminalId();
@@ -247,7 +354,6 @@ export class PosPage implements OnInit {
     this.cashRegisterName = this.auth.cashRegisterName();
     const m = this.auth.me()?.memberships.find(x => x.company_id === this.auth.companyId());
     this.branchName = m?.branch_id === this.auth.branchId() ? (m.company_name ? '' : '') : '';
-    // resolve branch name from API lazily
     if (this.auth.branchId()) {
       this.http.get<any>(`${this.apiBase}/branches/`, this.h()).subscribe({ next: (r) => {
         const b = (r.results ?? r).find((x:any)=>x.id===this.auth.branchId());
@@ -259,18 +365,86 @@ export class PosPage implements OnInit {
 
   goSetup() { this.router.navigateByUrl('/setup'); }
   logout() { this.auth.logout(); this.router.navigateByUrl('/login'); }
-  bootstrap() { if (this.auth.companyId()) { this.loadProducts(); this.loadSales(); } }
+  bootstrap() { if (this.auth.companyId()) { this.loadProducts(); this.loadTopSold(); this.loadSales(); this.loadCustomers(); } }
+
+  loadCustomers() {
+    if (!this.auth.companyId()) return;
+    this.http.get<any>(`${this.apiBase}/customers/?page_size=200`, this.h()).subscribe({
+      next:(r)=> this.customers = r.results ?? r,
+      error:()=> { this.customers = []; }
+    });
+  }
 
   loadProducts() {
     this.error=''; const q = this.search ? `?search=${encodeURIComponent(this.search)}` : '';
-    this.http.get<any>(`${this.apiBase}/products/${q}`, this.h()).subscribe({next:(r)=>this.products=r.results??r, error:(e)=>this.error=this.fmtErr(e)});
+    this.http.get<any>(`${this.apiBase}/products/${q}`, this.h()).subscribe({next:(r)=>{
+      this.products=r.results??r;
+      const term = (this.search||'').trim().toLowerCase();
+      if (term) {
+        const exact = this.products.find((p:any)=> (p.sku||'').toLowerCase()===term || (p.barcode||'').toLowerCase()===term);
+        if (exact) { this.addToCart(exact, this.scanQty || 1); this.search=''; this.scanQty=1; this.focusSearch(); }
+      }
+    }, error:(e)=>this.error=this.fmtErr(e)});
   }
-  addToCart(p:Product) {
+  loadTopSold() {
+    this.http.get<any>(`${this.apiBase}/products/top-sold/`, this.h()).subscribe({
+      next:(r)=> { this.topSold = (r.results ?? r ?? []).filter((p:any)=>p && p.id); },
+      error:()=> { this.topSold = []; }
+    });
+  }
+  addToCart(p:Product, qty=1) {
     const ex = this.cart.find(l=>l.product.id===p.id);
-    if (ex) ex.quantity += 1; else this.cart.push({product:p, quantity:1, discount_amount:0});
-    if (!this.cashPay && !this.cardPay && !this.transferPay) this.cashPay = this.total();
+    if (ex) ex.quantity += qty; else this.cart.push({product:p, quantity:qty, discount_amount:0});
+    this.selectedLineIndex = this.cart.findIndex(l=>l.product.id===p.id);
+    if (!this.cashPay && !this.cardPay && !this.transferPay && !this.creditPay) this.cashPay = this.total();
   }
-  removeLine(i:number){ this.cart.splice(i,1); }
+  inc(i:number){ this.cart[i].quantity = (+this.cart[i].quantity||0) + 1; this.syncCash(); }
+  dec(i:number){ this.cart[i].quantity = Math.max(1,(+this.cart[i].quantity||0)-1); this.syncCash(); }
+  syncCash(){ if (!this.cardPay && !this.transferPay && !this.creditPay) this.cashPay = this.total(); }
+  removeLine(i:number){ this.cart.splice(i,1); if(this.selectedLineIndex>=this.cart.length) this.selectedLineIndex=Math.max(0,this.cart.length-1); }
+  clearCart(){ this.cart=[]; this.selectedLineIndex=0; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.creditPay=0; }
+  newSale(){ this.lastSale=null; this.notice=''; this.focusSearch(); }
+
+  filteredProductsList(): Product[] {
+    let list = this.products;
+    if (this.selectedCategory) list = list.filter(p => (p.category_name||'') === this.selectedCategory);
+    return list.slice(0, this.profile.posLayout==='hybrid' ? 20 : 30);
+  }
+  visibleProducts(): Product[] {
+    let list = this.filteredProductsList();
+    if (this.profile.posLayout==='counter' && !this.showAllProducts && !this.search && !this.selectedCategory) {
+      const fav = this.topSold.length ? this.topSold : list;
+      return fav.slice(0, 6);
+    }
+    return list.slice(0, this.showAllProducts ? 24 : 12);
+  }
+  applyCategoryFilter() { /* client-side filter over loaded products */ }
+
+  selectedLine() { return this.cart[this.selectedLineIndex]; }
+  setSelectedDiscount(v:any){ const l=this.selectedLine(); if(l){ l.discount_amount = +v||0; this.syncCash(); } }
+
+  numpadPress(key: string) {
+    let s = String(this.cashPay ?? '');
+    if (s === '0') s = '';
+    if (key === '⌫') { s = s.slice(0,-1); this.cashPay = s ? +s : 0; return; }
+    if (key === '.' && s.includes('.')) return;
+    s = s + key;
+    const n = Number(s);
+    this.cashPay = isNaN(n) ? 0 : n;
+  }
+  numpadClear(){ this.cashPay = 0; }
+  setExactCash(){ this.cashPay = this.total(); this.cardPay=0; this.transferPay=0; this.creditPay=0; }
+
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(e: KeyboardEvent) {
+    if (this.profile.posLayout !== 'scanner') return;
+    if (e.key === 'F2') { e.preventDefault(); this.focusSearch(); }
+    if (e.key === 'F4') { e.preventDefault(); this.qtyInput?.nativeElement?.focus(); this.qtyInput?.nativeElement?.select(); }
+    if (e.key === 'F8') { e.preventDefault(); this.discountInput?.nativeElement?.focus(); this.discountInput?.nativeElement?.select(); }
+    if (e.key === 'F10') { e.preventDefault(); this.confirmSale(); }
+    if (e.key === 'Escape') { this.search=''; this.focusSearch(); }
+    if (e.key === 'Delete') { if (this.cart[this.selectedLineIndex]) this.removeLine(this.selectedLineIndex); }
+  }
 
   confirmSale() {
     if (this.submitting || !this.cashSessionId || this.cart.length===0) return;
@@ -279,14 +453,20 @@ export class PosPage implements OnInit {
     if (+this.cardPay>0) payments.push({method:'CARD', amount:+this.cardPay});
     if (+this.transferPay>0) payments.push({method:'TRANSFER', amount:+this.transferPay});
     if (+this.creditPay>0) payments.push({method:'CREDIT', amount:+this.creditPay});
-    const payload = {
-      company: this.auth.companyId(), branch: this.auth.branchId(), cash_session: this.cashSessionId,
+    const payload: any = {
+      company: this.auth.companyId(),
+      branch: this.auth.branchId(),
+      terminal: this.auth.terminalId(),
+      cash_session: this.cashSessionId,
+      customer: this.selectedCustomerId || null,
       lines: this.cart.map(l=>({product:l.product.id, quantity:l.quantity, discount_amount:+l.discount_amount||0})),
-      payments, idempotency_key: crypto.randomUUID(), source: 'POS'
+      payments,
+      idempotency_key: crypto.randomUUID(),
+      source: 'POS'
     };
     this.submitting=true; this.error=''; this.notice='';
     this.http.post<any>(`${this.apiBase}/sales/confirm/`, payload, this.h()).subscribe({
-      next:(s)=>{ this.submitting=false; this.lastSale=s; this.notice=`Venta ${s.sale_number} confirmada.`; this.cart=[]; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.loadProducts(); this.loadSales(); },
+      next:(s)=>{ this.submitting=false; this.lastSale=s; this.notice=`Venta ${s.sale_number} confirmada.`; this.cart=[]; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.creditPay=0; this.selectedCustomerId=''; this.loadProducts(); this.loadSales(); this.focusSearch(); },
       error:(e)=>{ this.submitting=false; this.error=this.fmtErr(e); }
     });
   }

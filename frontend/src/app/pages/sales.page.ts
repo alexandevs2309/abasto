@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { getBusinessProfile } from '../services/business-profile';
 
 type SaleLine = { id:string; product:string; sku:string; product_name:string; quantity:string; unit_price:string; discount_amount:string; tax_amount:string; line_total:string; };
 type Payment = { id:string; method:string; amount:string; reference:string; status:string; };
@@ -15,10 +16,14 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
   template: `
   <div class="page-header">
     <div>
+      <p class="eyebrow">Ventas · {{profile.label}}</p>
       <h1 class="page-title">Ventas</h1>
-      <p class="page-sub">Consulta ventas, anula o registra devoluciones.</p>
+      <p class="page-sub">{{profile.salesSubtitle}}</p>
     </div>
-    <button class="btn" (click)="loadSales()">Actualizar</button>
+    <div class="cluster">
+      <a class="btn btn-primary" routerLink="/pos">Ir al POS</a>
+      <button class="btn" (click)="loadSales()">Actualizar</button>
+    </div>
   </div>
 
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
@@ -30,24 +35,50 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
         <h2 class="card-title">Historial de ventas</h2>
         <span class="muted" style="font-size:12px;">{{count}} registros</span>
       </div>
-      <div class="card-body" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;">
-        <div class="field" style="margin:0;"><label class="label">Buscar</label><input class="input" [(ngModel)]="search" placeholder="Número/nota" (keyup.enter)="applyFilters()"></div>
+      <div class="card-body movement-filters" [style.grid-template-columns]="profile.salesMode==='simple' ? '2fr 1fr auto' : ''">
+        <div class="field" style="margin:0;"><label class="label">Buscar</label><input class="input" [(ngModel)]="search" [placeholder]="profile.salesMode==='simple' ? 'Número de venta...' : 'Número/nota'" (keyup.enter)="applyFilters()"></div>
         <div class="field" style="margin:0;"><label class="label">Estado</label><select class="input" [(ngModel)]="statusFilter"><option value="">Todos</option><option value="CONFIRMED">Confirmada</option><option value="VOIDED">Anulada</option></select></div>
-        <div class="field" style="margin:0;"><label class="label">Desde</label><input class="input" type="date" [(ngModel)]="dateFrom"></div>
-        <div class="field" style="margin:0;"><label class="label">Hasta</label><input class="input" type="date" [(ngModel)]="dateTo"></div>
+        <div class="field" style="margin:0;" *ngIf="profile.salesMode!=='simple'"><label class="label">Desde</label><input class="input" type="date" [(ngModel)]="dateFrom"></div>
+        <div class="field" style="margin:0;" *ngIf="profile.salesMode!=='simple'"><label class="label">Hasta</label><input class="input" type="date" [(ngModel)]="dateTo"></div>
+        <div *ngIf="profile.salesMode==='simple'" style="display:flex;align-items:end;"><button class="btn btn-primary" (click)="applyFilters()">Buscar</button></div>
       </div>
-      <div class="card-body" style="padding-top:0;display:flex;gap:8px;"><button class="btn" (click)="applyFilters()">Filtrar</button><button class="btn" (click)="clearFilters()">Limpiar</button></div>
+      <div class="card-body" style="padding-top:0;display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn" *ngIf="profile.salesMode!=='simple'" (click)="applyFilters()">Filtrar</button>
+        <button class="btn" (click)="clearFilters()">Limpiar</button>
+        <button class="btn btn-ghost btn-sm" *ngIf="profile.salesMode==='simple'" (click)="showAdvanced=!showAdvanced">{{showAdvanced ? 'Ocultar filtros' : 'Más filtros'}}</button>
+      </div>
+      <div class="card-body" *ngIf="profile.salesMode==='simple' && showAdvanced" style="padding-top:0;">
+        <div class="movement-filters" style="grid-template-columns:1fr 1fr;">
+          <div class="field" style="margin:0;"><label class="label">Desde</label><input class="input" type="date" [(ngModel)]="dateFrom"></div>
+          <div class="field" style="margin:0;"><label class="label">Hasta</label><input class="input" type="date" [(ngModel)]="dateTo"></div>
+        </div>
+      </div>
       <div class="card-body" *ngIf="loading">Cargando ventas...</div>
-      <div class="table-wrap" *ngIf="!loading">
-        <table>
+      <div class="card-body" *ngIf="loading">Cargando ventas...</div>
+      <div *ngIf="!loading && profile.variant==='large'" style="padding:12px;display:grid;gap:10px;">
+        <div *ngFor="let s of sales" (click)="selectSale(s.id)" style="cursor:pointer;border:1px solid var(--border);border-radius:14px;padding:14px;background:var(--surface);display:flex;justify-content:space-between;gap:12px;align-items:center;">
+          <div>
+            <div style="font-size:20px;font-weight:800;">{{s.sale_number}}</div>
+            <div class="muted" style="font-size:12px;">{{s.created_at | date:'dd/MM, h:mm a'}}</div>
+            <span class="badge" [class.badge-success]="s.status==='CONFIRMED'" [class.badge-danger]="s.status==='VOIDED'">{{s.status==='CONFIRMED' ? 'Confirmada' : s.status}}</span>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:28px;font-weight:900;color:var(--primary);">RD$ {{s.total}}</div>
+            <button class="btn btn-primary btn-sm" (click)="selectSale(s.id); $event.stopPropagation()">Ver detalle</button>
+          </div>
+        </div>
+        <div *ngIf="sales.length===0" class="empty">No hay ventas registradas.</div>
+      </div>
+      <div class="table-wrap" *ngIf="!loading && profile.variant!=='large'">
+        <table [style.font-size.px]="profile.salesMode==='dense' ? 12 : 13">
           <thead><tr><th>Número</th><th>Fecha</th><th>Estado</th><th>Total</th><th></th></tr></thead>
           <tbody>
             <tr *ngFor="let s of sales" (click)="selectSale(s.id)" style="cursor:pointer;">
               <td style="font-family:var(--mono);font-size:12px;">{{s.sale_number}}</td>
-              <td style="font-size:12px;">{{s.created_at | date:'short'}}</td>
-              <td><span class="badge" [class.badge-success]="s.status==='CONFIRMED'" [class.badge-danger]="s.status==='VOIDED'">{{s.status}}</span></td>
-              <td>{{s.total}}</td>
-              <td><button class="btn" (click)="selectSale(s.id); $event.stopPropagation()">Ver</button></td>
+              <td style="font-size:12px;">{{s.created_at | date:(profile.salesMode==='simple' ? 'dd/MM, h:mm a' : 'short')}}</td>
+              <td><span class="badge" [class.badge-success]="s.status==='CONFIRMED'" [class.badge-danger]="s.status==='VOIDED'">{{s.status==='CONFIRMED' ? 'Confirmada' : (s.status==='VOIDED' ? 'Anulada' : s.status)}}</span></td>
+              <td [style.font-weight]="profile.salesMode==='simple' ? '800' : '600'" [style.font-size.px]="profile.salesMode==='simple' ? 16 : null">{{s.total}}</td>
+              <td><button class="btn btn-sm" (click)="selectSale(s.id); $event.stopPropagation()">Ver</button></td>
             </tr>
             <tr *ngIf="sales.length===0"><td colspan="5" class="empty">No hay ventas registradas.</td></tr>
           </tbody>
@@ -96,7 +127,17 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
         </div>
       </div>
 
-      <div class="card" *ngIf="selected">
+      <div *ngIf="selected && profile.salesMode==='simple'" class="card">
+        <div class="card-body" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <strong>Acciones avanzadas</strong>
+            <div class="muted" style="font-size:12px;">Anulación y devolución (requieren motivo).</div>
+          </div>
+          <button class="btn" (click)="showAdvancedActions=!showAdvancedActions">{{showAdvancedActions ? 'Ocultar' : 'Mostrar'}}</button>
+        </div>
+      </div>
+
+      <div class="card" *ngIf="selected && (profile.salesMode!=='simple' || showAdvancedActions)">
         <div class="card-header"><h2 class="card-title">Anulación</h2></div>
         <div class="card-body">
           <p class="muted" style="font-size:12px;margin-top:0;">Solo ventas confirmadas. Requiere motivo. (Permiso admin/owner en backend).</p>
@@ -110,7 +151,7 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
         </div>
       </div>
 
-      <div class="card" *ngIf="selected">
+      <div class="card" *ngIf="selected && (profile.salesMode!=='simple' || showAdvancedActions)">
         <div class="card-header"><h2 class="card-title">Devolución</h2></div>
         <div class="card-body">
           <p class="muted" style="font-size:12px;margin-top:0;">Devuelve cantidades por línea. El backend valida límites y stock/caja.</p>
@@ -145,6 +186,9 @@ export class SalesPage implements OnInit {
   private http = inject(HttpClient);
   private router = inject(Router);
   apiBase = this.auth.apiBase;
+  profile = getBusinessProfile(this.auth.businessType());
+  showAdvanced = false;
+  showAdvancedActions = false;
 
   sales: Sale[] = [];
   selected: Sale | null = null;

@@ -24,8 +24,9 @@ def test_company_create_bootstraps_owner_and_audit():
     user = User.objects.create_user(username="owner1", password="pass12345")
     client = APIClient()
     client.force_authenticate(user=user)
-    res = client.post("/api/v1/companies/", {"name": "Colmado Uno"}, format="json")
+    res = client.post("/api/v1/companies/", {"name": "Colmado Uno", "business_type": "colmado"}, format="json")
     assert res.status_code == 201
+    assert res.json()["business_type"] == "colmado"
     company_id = res.json()["id"]
 
     # owner membership auto-created

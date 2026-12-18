@@ -2,7 +2,8 @@ import { Injectable, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { tap } from 'rxjs';
 
-export interface Membership { company_id: string; company_name: string; role: string; branch_id: string | null; branch_name?: string | null; }
+export type BusinessType = 'colmado' | 'minimarket' | 'supermarket' | '';
+export interface Membership { company_id: string; company_name: string; company_business_type?: BusinessType; role: string; branch_id: string | null; branch_name?: string | null; }
 export interface MeResponse { user: { id: string; username: string; email: string; first_name?: string; last_name?: string }; memberships: Membership[]; capabilities?: string[]; }
 
 @Injectable({ providedIn: 'root' })
@@ -71,7 +72,19 @@ export class AuthService {
     this.setOperationalContext({terminalId:'',terminalName:'',cashRegisterId:'',cashRegisterName:'',cashSessionId:''});
   }
 
-  get hasOperationalContext() { return !!(this.terminalId() && this.cashRegisterId() && this.cashSessionId()); }
+  get hasOperationalContext() { return !!(this.companyId() && this.branchId() && this.terminalId() && this.cashRegisterId() && this.cashSessionId()); }
+
+  currentMembership() {
+    const id = this.companyId();
+    return this.me()?.memberships.find(m => m.company_id === id) || this.me()?.memberships[0] || null;
+  }
+  businessType(): BusinessType {
+    return (this.currentMembership()?.company_business_type || '') as BusinessType;
+  }
+  businessTypeLabel(): string {
+    const map: Record<string,string> = { colmado:'Colmado', minimarket:'Minimarket', supermarket:'Supermercado' };
+    return map[this.businessType()] || 'Sin clasificar';
+  }
   hasCapability(cap: string) { return this.capabilities().includes(cap); }
 
   logout() {

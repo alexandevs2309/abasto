@@ -2,13 +2,13 @@ import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { OperationalContextService } from '../services/operational-context.service';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
   <div class="page-header">
     <div>
@@ -22,6 +22,10 @@ import { OperationalContextService } from '../services/operational-context.servi
   </div>
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
   <div *ngIf="notice" class="alert alert-success">{{notice}}</div>
+  <div *ngIf="!auth.businessType()" class="alert alert-warn" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;">
+    <span>Tu negocio aún no tiene perfil comercial (colmado/minimarket/supermercado). Selecciónalo para adaptar la experiencia.</span>
+    <a class="btn btn-sm" routerLink="/business-setup">Seleccionar perfil</a>
+  </div>
 
   <div class="card" style="max-width:860px;">
     <div class="card-header">

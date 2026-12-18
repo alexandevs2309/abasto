@@ -12,8 +12,14 @@ import { AuthService } from '../services/auth.service';
     <div class="login-panel">
       <form class="login-card" (ngSubmit)="submit()">
         <div class="login-brand">
-          <h1>COLMADO OS</h1>
-          <p>Accede a tu espacio de trabajo</p>
+          <div class="login-brand-mark">
+            <div class="brand-logo">A</div>
+            <div>
+              <h1>ABASTO</h1>
+              <p>Sistema de gestión comercial</p>
+            </div>
+          </div>
+          <p class="muted" style="margin:0;font-size:13px;">Inicia sesión para continuar con la operación de tu negocio.</p>
         </div>
 
         <div class="field">
@@ -27,23 +33,28 @@ import { AuthService } from '../services/auth.service';
 
         <div *ngIf="error" class="alert alert-error">{{error}}</div>
 
-        <button class="btn btn-primary" type="submit" [disabled]="loading || !username || !password" style="width:100%;justify-content:center;">
-          {{loading ? 'Verificando...' : 'Iniciar sesión'}}
+        <button class="btn btn-primary btn-block" type="submit" [disabled]="loading || !username || !password" style="min-height:44px;">
+          {{loading ? 'Verificando acceso...' : 'Iniciar sesión'}}
         </button>
 
-        <p class="muted" style="margin:16px 0 0;font-size:12px;">Uso autorizado. La actividad puede ser auditada.</p>
+        <p class="muted" style="margin:16px 0 0;font-size:12px;line-height:1.6;">Acceso autorizado. La actividad puede quedar registrada para auditoría.</p>
       </form>
     </div>
     <div class="login-aside">
       <div>
-        <div style="font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:#8fb5a8;margin-bottom:14px;font-weight:600;">Enterprise Retail Operating System</div>
-        <h2>Control comercial claro, rápido y confiable.</h2>
-        <p>COLMADO OS centraliza ventas, caja e inventario en una plataforma diseñada para operación diaria real.</p>
+        <div style="font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#8ed7b6;margin-bottom:16px;font-weight:700;">Retail Operating System</div>
+        <h2>Tu negocio.<br>Todo en orden.</h2>
+        <p>ABASTO centraliza ventas, caja, inventario y clientes en una plataforma diseñada para la operación diaria de colmados y comercios en República Dominicana.</p>
         <div class="aside-points">
-          <div><span class="dot"></span>Operación de punto de venta ágil</div>
-          <div><span class="dot"></span>Trazabilidad de caja y ventas</div>
-          <div><span class="dot"></span>Base preparada para multi-sucursal</div>
+          <div class="point"><span class="point-dot"></span><span>Punto de venta rápido y claro para la caja.</span></div>
+          <div class="point"><span class="point-dot"></span><span>Control de inventario, movimientos y existencias.</span></div>
+          <div class="point"><span class="point-dot"></span><span>Sesiones de caja, ventas y trazabilidad operativa.</span></div>
         </div>
+      </div>
+      <div class="login-aside-foot">
+        <span>ABASTO</span>
+        <span>Ventas · Caja · Inventario</span>
+        <span>Multi-sucursal</span>
       </div>
     </div>
   </div>

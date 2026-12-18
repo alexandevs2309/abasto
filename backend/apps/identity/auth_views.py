@@ -26,6 +26,7 @@ def _memberships_payload(user):
     return [{
         'company_id': str(m.company_id),
         'company_name': m.company.name,
+        'company_business_type': m.company.business_type or '',
         'branch_id': str(m.branch_id) if m.branch_id else None,
         'branch_name': m.branch.name if m.branch_id else None,
         'role': m.role,

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { getBusinessProfile } from '../services/business-profile';
 
 type CashMovement = { id:string; movement_type:string; amount:string; reason:string; reference_type:string; reference_id:string; created_at:string; created_by_username?:string; };
 type CashSession = {
@@ -19,11 +20,12 @@ type CashSession = {
   template: `
   <div class="page-header">
     <div>
+      <p class="eyebrow">Caja · {{profile.label}}</p>
       <h1 class="page-title">Caja</h1>
-      <p class="page-sub">Sesiones de caja, arqueo y cierre.</p>
+      <p class="page-sub">{{profile.cashSubtitle}}</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <a class="btn" routerLink="/setup">Preparar / abrir caja</a>
+      <a class="btn btn-primary" routerLink="/setup">{{profile.cashMode==='simple' ? 'Abrir / preparar caja' : 'Preparar / abrir caja'}}</a>
       <button class="btn" (click)="loadSessions()">Actualizar</button>
     </div>
   </div>
@@ -31,12 +33,12 @@ type CashSession = {
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
   <div *ngIf="notice" class="alert alert-success">{{notice}}</div>
 
-  <div class="card" style="margin-bottom:16px;">
-    <div class="card-body inventory-summary">
-      <div class="metric"><div class="metric-label">Sesiones abiertas</div><div class="metric-value">{{openCount()}}</div></div>
-      <div class="metric"><div class="metric-label">Sesiones cerradas</div><div class="metric-value">{{closedCount()}}</div></div>
-      <div class="metric"><div class="metric-label">Diferencia última cerrada</div><div class="metric-value">{{lastClosedDiff()}}</div></div>
-      <div class="metric"><div class="metric-label">Sesión activa (contexto)</div><div class="metric-value" style="font-size:14px;">{{activeContextId() || '—'}}</div></div>
+  <div class="card" style="margin-bottom:16px;" [style.border]="profile.variant==='large' ? '2px solid var(--primary-border)' : ''">
+    <div class="card-body inventory-summary" [style.grid-template-columns]="profile.variant==='large' ? 'repeat(2,minmax(0,1fr))' : ''">
+      <div class="metric"><div class="metric-label">Sesiones abiertas</div><div class="metric-value" [style.font-size.px]="profile.variant==='large'?42:null" [style.color]="openCount()>0 ? 'var(--success)' : 'var(--danger)'">{{openCount()}}</div></div>
+      <div class="metric"><div class="metric-label">Sesiones cerradas</div><div class="metric-value" [style.font-size.px]="profile.variant==='large'?42:null">{{closedCount()}}</div></div>
+      <div class="metric" *ngIf="profile.variant!=='large'"><div class="metric-label">Diferencia última cerrada</div><div class="metric-value">{{lastClosedDiff()}}</div></div>
+      <div class="metric" *ngIf="profile.variant!=='large'"><div class="metric-label">Sesión activa (contexto)</div><div class="metric-value" [style.font-size.px]="profile.cashMode==='dense' ? 12 : 14" style="font-family:var(--mono);">{{activeContextId() ? (profile.cashShowSessionId ? activeContextId() : (activeContextId() | slice:0:8) + '…') : '—'}}</div></div>
     </div>
   </div>
 
@@ -55,21 +57,21 @@ type CashSession = {
       </div>
       <div class="card-body" *ngIf="loading">Cargando sesiones...</div>
       <div class="table-wrap" *ngIf="!loading">
-        <table>
-          <thead><tr><th>Estado</th><th>Apertura</th><th>Cierre</th><th>Esperado</th><th>Diferencia</th><th></th></tr></thead>
+        <table [style.font-size.px]="profile.cashMode==='dense' ? 12 : 13">
+          <thead><tr><th>Estado</th><th>Apertura</th><th *ngIf="profile.cashMode!=='simple'">Cierre</th><th>Esperado</th><th>Diferencia</th><th></th></tr></thead>
           <tbody>
             <tr *ngFor="let s of filtered" (click)="selectSession(s.id)" style="cursor:pointer;">
               <td><span class="badge" [class.badge-success]="s.status==='OPEN'" [class.badge-danger]="s.status==='CLOSED'">{{s.status==='OPEN'?'Abierta':'Cerrada'}}</span></td>
-              <td style="font-size:12px;">{{s.opened_at | date:'short'}}</td>
-              <td style="font-size:12px;">{{s.closed_at ? (s.closed_at | date:'short') : '—'}}</td>
-              <td>{{s.expected_amount}}</td>
+              <td style="font-size:12px;">{{s.opened_at | date:(profile.cashMode==='simple' ? 'dd/MM, h:mm a' : 'short')}}</td>
+              <td *ngIf="profile.cashMode!=='simple'" style="font-size:12px;">{{s.closed_at ? (s.closed_at | date:'short') : '—'}}</td>
+              <td [style.font-weight]="profile.cashMode==='simple' ? '700' : null">{{s.expected_amount}}</td>
               <td>
-                <span *ngIf="s.difference_amount !== null" [style.color]="isDiffOk(s) ? '#2a7a2a' : '#b42318'">{{s.difference_amount}}</span>
+                <span *ngIf="s.difference_amount !== null" [style.color]="isDiffOk(s) ? '#2a7a2a' : '#b42318'" [style.font-weight]="profile.cashMode==='simple' ? '700' : null">{{s.difference_amount}}</span>
                 <span *ngIf="s.difference_amount === null" class="muted">—</span>
               </td>
-              <td><button class="btn" (click)="selectSession(s.id); $event.stopPropagation()">Ver</button></td>
+              <td><button class="btn btn-sm" (click)="selectSession(s.id); $event.stopPropagation()">Ver</button></td>
             </tr>
-            <tr *ngIf="filtered.length===0"><td colspan="6" class="empty">No hay sesiones para mostrar.</td></tr>
+            <tr *ngIf="filtered.length===0"><td [attr.colspan]="profile.cashMode==='simple' ? 5 : 6" class="empty">No hay sesiones para mostrar.</td></tr>
           </tbody>
         </table>
       </div>
@@ -88,14 +90,14 @@ type CashSession = {
             <span class="badge" [class.badge-success]="selected.status==='OPEN'" [class.badge-danger]="selected.status==='CLOSED'">{{selected.status==='OPEN'?'Abierta':'Cerrada'}}</span>
           </div>
           <div style="display:grid;gap:8px;font-size:13px;">
-            <div><span class="muted">Caja:</span> <span style="font-family:var(--mono);font-size:11px;">{{selected.cash_register}}</span></div>
+            <div *ngIf="profile.cashShowSessionId"><span class="muted">Caja:</span> <span style="font-family:var(--mono);font-size:11px;">{{selected.cash_register}}</span></div>
             <div><span class="muted">Abierta:</span> {{selected.opened_at | date:'short'}}</div>
             <div><span class="muted">Cerrada:</span> {{selected.closed_at ? (selected.closed_at | date:'short') : '—'}}</div>
-            <div><span class="muted">Monto inicial:</span> {{selected.opening_amount}}</div>
-            <div><span class="muted">Esperado:</span> <strong>{{selected.expected_amount}}</strong></div>
-            <div><span class="muted">Contado:</span> {{selected.counted_amount ?? '—'}}</div>
+            <div><span class="muted">Monto inicial:</span> <strong>{{selected.opening_amount}}</strong></div>
+            <div><span class="muted">Esperado en caja:</span> <strong [style.font-size.px]="profile.cashMode==='simple' ? 18 : null">{{selected.expected_amount}}</strong></div>
+            <div><span class="muted">Contado:</span> <strong [style.font-size.px]="profile.cashMode==='simple' ? 18 : null">{{selected.counted_amount ?? '—'}}</strong></div>
             <div><span class="muted">Diferencia:</span>
-              <strong *ngIf="selected.difference_amount !== null" [style.color]="isDiffOk(selected) ? '#2a7a2a' : '#b42318'">{{selected.difference_amount}}</strong>
+              <strong *ngIf="selected.difference_amount !== null" [style.color]="isDiffOk(selected) ? '#2a7a2a' : '#b42318'" [style.font-size.px]="profile.cashMode==='simple' ? 18 : null">{{selected.difference_amount}}</strong>
               <span *ngIf="selected.difference_amount === null">—</span>
             </div>
             <div *ngIf="selected.note"><span class="muted">Nota:</span> {{selected.note}}</div>
@@ -171,6 +173,7 @@ export class CashPage implements OnInit {
   private http = inject(HttpClient);
   private router = inject(Router);
   apiBase = this.auth.apiBase;
+  profile = getBusinessProfile(this.auth.businessType());
 
   sessions: CashSession[] = [];
   filtered: CashSession[] = [];

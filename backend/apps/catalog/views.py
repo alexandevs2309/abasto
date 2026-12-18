@@ -1,5 +1,8 @@
 from django.db import models
+from django.db.models import Sum
 from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from .models import Category, Product
 from .serializers import CategorySerializer, ProductSerializer
@@ -72,3 +75,11 @@ class ProductViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
         if not user_has_company_role(self.request.user, instance.company_id, MANAGE_ROLES):
             raise PermissionDenied('No tienes rol para eliminar productos.')
         super().perform_destroy(instance)
+
+    @action(detail=False, methods=['get'], url_path='top-sold')
+    def top_sold(self, request):
+        qs = self.get_queryset().filter(is_active=True)
+        qs = qs.annotate(sold_qty=Sum('sale_lines__quantity', filter=models.Q(sale_lines__sale__status='CONFIRMED')))
+        qs = qs.order_by('-sold_qty', 'name')[:20]
+        data = ProductSerializer(qs, many=True, context={'request': request}).data
+        return Response({'results': data})

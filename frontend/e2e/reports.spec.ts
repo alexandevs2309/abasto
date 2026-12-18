@@ -24,12 +24,12 @@ test('reports route requires auth', async ({ page }) => {
 test('reports page renders summary and sections', async ({ page }) => {
   await loginSeed(page);
   await page.goto('/reports');
-  await expect(page.getByRole('heading', { name: 'Reportes', exact: true })).toBeVisible();
-  await expect(page.getByText('Ventas (total API)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Centro de operaciones', exact: true })).toBeVisible();
+  await expect(page.getByText('Ventas (API)')).toBeVisible();
   await expect(page.getByText('Productos sin existencias').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Ventas recientes' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Movimientos de inventario recientes' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Sesiones de caja' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Estado de caja' })).toBeVisible();
 });
 
 test('reports handles 401', async ({ page }) => {

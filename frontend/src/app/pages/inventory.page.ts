@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { getBusinessProfile } from '../services/business-profile';
 
 type Category = { id: string; name: string };
 type Product = {
@@ -24,8 +25,9 @@ type Movement = {
   template: `
   <div class="page-header">
     <div>
+      <p class="eyebrow">Inventario · {{profile.label}}</p>
       <h1 class="page-title">Inventario</h1>
-      <p class="page-sub">Existencias reales, movimientos y ajustes manuales autorizados.</p>
+      <p class="page-sub">{{profile.inventorySubtitle}}</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn" (click)="refreshAll()">Actualizar</button>
@@ -35,13 +37,18 @@ type Movement = {
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
   <div *ngIf="notice" class="alert alert-success">{{notice}}</div>
 
-  <div class="card" style="margin-bottom:16px;">
+  <div class="card" style="margin-bottom:16px;" [class.pos-mode-supermarket]="profile.inventoryMode==='dense'">
     <div class="card-body inventory-summary">
-      <div class="metric"><div class="metric-label">Controlan inventario</div><div class="metric-value">{{trackedCount()}}</div></div>
-      <div class="metric"><div class="metric-label">Con existencias</div><div class="metric-value">{{inStockCount()}}</div></div>
-      <div class="metric"><div class="metric-label">Sin existencias</div><div class="metric-value">{{outOfStockCount()}}</div></div>
-      <div class="metric"><div class="metric-label">Valor estimado (costo)</div><div class="metric-value">{{estimatedCostValue() | number:'1.2-2'}}</div></div>
+      <div class="metric"><div class="metric-label">{{profile.inventoryMode==='simple' ? 'Productos controlados' : 'Controlan inventario'}}</div><div class="metric-value">{{trackedCount()}}</div></div>
+      <div class="metric"><div class="metric-label">Con existencias</div><div class="metric-value" style="color:var(--success);">{{inStockCount()}}</div></div>
+      <div class="metric"><div class="metric-label">{{profile.inventoryMode==='simple' ? 'Faltantes (reponer)' : 'Sin existencias'}}</div><div class="metric-value" [style.color]="outOfStockCount()>0 ? 'var(--danger)' : 'var(--text)'">{{outOfStockCount()}}</div></div>
+      <div class="metric" *ngIf="profile.inventoryShowCostValue"><div class="metric-label">Valor estimado (costo)</div><div class="metric-value">{{estimatedCostValue() | number:'1.2-2'}}</div></div>
+      <div class="metric" *ngIf="!profile.inventoryShowCostValue"><div class="metric-label">Acción rápida</div><div class="metric-value" style="font-size:14px;color:var(--text-muted);">Revisa faltantes</div></div>
     </div>
+  </div>
+
+  <div *ngIf="profile.inventoryMode==='simple' && outOfStockCount()>0" class="alert alert-error" style="margin-bottom:16px;">
+    Hay {{outOfStockCount()}} producto(s) sin existencias. Revisa la lista y registra entrada cuando repongas.
   </div>
 
   <div class="inventory-grid">
@@ -76,28 +83,36 @@ type Movement = {
         </div>
         <div class="card-body" *ngIf="loadingProducts">Cargando inventario...</div>
         <div class="table-wrap" *ngIf="!loadingProducts">
-          <table>
-            <thead><tr><th>SKU</th><th>Producto</th><th>Categoría</th><th>Existencia</th><th>Estado</th><th></th></tr></thead>
+          <table [style.font-size.px]="profile.inventoryMode==='dense' ? 12 : 13">
+            <thead><tr>
+              <th>SKU</th>
+              <th>Producto</th>
+              <th *ngIf="profile.inventoryMode!=='simple'">Categoría</th>
+              <th>Existencia</th>
+              <th *ngIf="profile.inventoryMode!=='simple'">Estado</th>
+              <th></th>
+            </tr></thead>
             <tbody>
-              <tr *ngFor="let p of filteredProducts()">
+              <tr *ngFor="let p of filteredProducts()" [style.background]="(profile.inventoryMode==='simple' && p.track_inventory && isOut(p)) ? 'var(--danger-soft)' : null">
                 <td style="font-family:var(--mono);font-size:12px;">{{p.sku}}</td>
                 <td>
-                  <div style="font-weight:500;">{{p.name}}</div>
+                  <div [style.font-weight]="profile.inventoryMode==='simple' ? '700' : '500'" [style.font-size.px]="profile.inventoryMode==='simple' ? 15 : null">{{p.name}}</div>
                   <div class="muted" style="font-size:11px;" *ngIf="!p.track_inventory">Sin seguimiento</div>
+                  <div class="muted" style="font-size:11px;" *ngIf="profile.inventoryMode==='simple' && p.category_name">{{p.category_name}}</div>
                 </td>
-                <td>{{p.category_name || '—'}}</td>
+                <td *ngIf="profile.inventoryMode!=='simple'">{{p.category_name || '—'}}</td>
                 <td>
                   <span *ngIf="!p.track_inventory" class="muted">No aplica</span>
-                  <span *ngIf="p.track_inventory">{{p.stock_qty}}</span>
-                  <span *ngIf="p.track_inventory && isOut(p)" class="badge badge-danger" style="margin-left:6px;">Sin existencias</span>
+                  <span *ngIf="p.track_inventory" [style.font-weight]="profile.inventoryMode==='simple' ? '800' : null" [style.font-size.px]="profile.inventoryMode==='simple' ? 16 : null">{{p.stock_qty}}</span>
+                  <span *ngIf="p.track_inventory && isOut(p)" class="badge badge-danger" style="margin-left:6px;">Falta</span>
                 </td>
-                <td><span class="badge" [class.badge-success]="p.is_active" [class.badge-danger]="!p.is_active">{{p.is_active ? 'Activo' : 'Inactivo'}}</span></td>
+                <td *ngIf="profile.inventoryMode!=='simple'"><span class="badge" [class.badge-success]="p.is_active" [class.badge-danger]="!p.is_active">{{p.is_active ? 'Activo' : 'Inactivo'}}</span></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button class="btn" (click)="selectProduct(p)">Ver</button>
-                  <button class="btn" (click)="prepareMovement(p)">Mover</button>
+                  <button class="btn btn-sm" (click)="selectProduct(p)">Ver</button>
+                  <button class="btn btn-sm" [class.btn-primary]="profile.inventoryMode==='simple'" (click)="prepareMovement(p)">Mover</button>
                 </td>
               </tr>
-              <tr *ngIf="filteredProducts().length===0"><td colspan="6" class="empty">No hay productos para mostrar.</td></tr>
+              <tr *ngIf="filteredProducts().length===0"><td [attr.colspan]="profile.inventoryMode==='simple' ? 4 : 6" class="empty">No hay productos para mostrar.</td></tr>
             </tbody>
           </table>
         </div>
@@ -173,9 +188,14 @@ type Movement = {
 
     <div style="display:grid;gap:16px;">
       <div class="card">
-        <div class="card-header"><h2 class="card-title">Registrar movimiento</h2></div>
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">{{profile.inventoryMode==='simple' ? 'Entrada / salida rápida' : 'Registrar movimiento'}}</h2>
+            <p class="card-subtitle" *ngIf="profile.inventoryMode==='simple'">Registra reposición o salida manual.</p>
+          </div>
+        </div>
         <div class="card-body">
-          <p class="muted" style="font-size:12px;margin-top:0;">Solo movimientos manuales (IN/OUT/ADJUSTMENT). SALE/RETURN los genera el sistema.</p>
+          <p class="muted" style="font-size:12px;margin-top:0;">{{profile.inventoryMode==='simple' ? 'Usa Entrada para reponer y Salida para merma/retiro. El ajuste es para correcciones.' : 'Solo movimientos manuales (IN/OUT/ADJUSTMENT). SALE/RETURN los genera el sistema.'}}</p>
           <div class="field">
             <label class="label">Producto</label>
             <select class="input" [(ngModel)]="moveForm.product">
@@ -233,6 +253,7 @@ export class InventoryPage implements OnInit {
   private http = inject(HttpClient);
   private router = inject(Router);
   apiBase = this.auth.apiBase;
+  profile = getBusinessProfile(this.auth.businessType());
 
   products: Product[] = [];
   categories: Category[] = [];

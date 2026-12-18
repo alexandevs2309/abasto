@@ -52,8 +52,9 @@ test('close session validates amount', async ({ page }) => {
   await page.goto('/cash');
   await page.getByRole('button', { name: 'Ver' }).first().click();
   await expect(page.getByRole('heading', { name: 'Cerrar sesión' })).toBeVisible();
-  await page.locator('input[type="number"]').fill('-1');
-  await page.getByRole('button', { name: 'Cerrar caja' }).click();
+  const closeCard = page.locator('.card', { has: page.getByRole('heading', { name: 'Cerrar sesión' }) });
+  await closeCard.locator('input[type="number"]').fill('-1');
+  await closeCard.getByRole('button', { name: 'Cerrar caja' }).click();
   await expect(page.getByText('Monto contado inválido.')).toBeVisible();
 });
 
