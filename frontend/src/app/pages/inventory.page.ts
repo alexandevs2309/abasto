@@ -25,9 +25,9 @@ type Movement = {
   template: `
   <div class="page-header">
     <div>
-      <p class="eyebrow">Inventario · {{profile.label}}</p>
-      <h1 class="page-title">Inventario</h1>
-      <p class="page-sub">{{profile.inventorySubtitle}}</p>
+      <p class="eyebrow">Productos · Inventario</p>
+      <h1 class="page-title">Inventario / Existencias</h1>
+      <p class="page-sub">Control de existencias y movimientos (entradas, salidas, ajustes). Los precios y datos del producto se editan en Catálogo.</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn" (click)="refreshAll()">Actualizar</button>
@@ -42,7 +42,7 @@ type Movement = {
       <div class="metric"><div class="metric-label">{{profile.inventoryMode==='simple' ? 'Productos controlados' : 'Controlan inventario'}}</div><div class="metric-value">{{trackedCount()}}</div></div>
       <div class="metric"><div class="metric-label">Con existencias</div><div class="metric-value" style="color:var(--success);">{{inStockCount()}}</div></div>
       <div class="metric"><div class="metric-label">{{profile.inventoryMode==='simple' ? 'Faltantes (reponer)' : 'Sin existencias'}}</div><div class="metric-value" [style.color]="outOfStockCount()>0 ? 'var(--danger)' : 'var(--text)'">{{outOfStockCount()}}</div></div>
-      <div class="metric" *ngIf="profile.inventoryShowCostValue"><div class="metric-label">Valor estimado (costo)</div><div class="metric-value">{{estimatedCostValue() | number:'1.2-2'}}</div></div>
+      <div class="metric" *ngIf="profile.inventoryShowCostValue && auth.hasCapability('view_costs')"><div class="metric-label">Valor estimado (costo)</div><div class="metric-value">{{estimatedCostValue() | number:'1.2-2'}}</div></div>
       <div class="metric" *ngIf="!profile.inventoryShowCostValue"><div class="metric-label">Acción rápida</div><div class="metric-value" style="font-size:14px;color:var(--text-muted);">Revisa faltantes</div></div>
     </div>
   </div>

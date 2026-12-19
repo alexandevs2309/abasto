@@ -17,19 +17,17 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
   <div class="pos-screen" [class.pos-variant-large]="profile.variant==='large'" [class.pos-variant-compact]="profile.variant==='compact'" [class.pos-layout-counter]="profile.posLayout==='counter'" [class.pos-layout-hybrid]="profile.posLayout==='hybrid'" [class.pos-layout-scanner]="profile.posLayout==='scanner'">
     <div class="pos-topbar">
       <div>
-        <p class="eyebrow">Modo {{profile.label}} · POS</p>
+        <p class="eyebrow">Operación · POS</p>
         <h1 class="page-title" style="margin:0;">Punto de venta</h1>
-        <p class="muted" style="margin:2px 0 0;font-size:12px;font-weight:700;color:var(--primary);">
-          {{profile.posLayout==='counter' ? 'Mostrador grande · venta rápida' : (profile.posLayout==='scanner' ? 'Caja de escáner · alta densidad' : 'Híbrido · equilibrio velocidad/control')}}
-        </p>
+        <p class="page-sub" style="margin-top:4px;">Busca productos, arma el carrito y cobra.</p>
       </div>
       <div class="pos-topbar-meta">
         <span class="badge" [class.badge-success]="cashSessionId" [class.badge-danger]="!cashSessionId">{{cashSessionId ? 'Caja abierta' : 'Caja cerrada'}}</span>
-        <span class="badge" [class.badge-success]="profile.id==='colmado'" [class.badge-info]="profile.id==='minimarket'" [class.badge-warn]="profile.id==='supermarket'">Modo {{profile.label}}</span>
+        
         <span class="context-pill" *ngIf="branchName"><span class="muted">Sucursal</span> <strong>{{branchName}}</strong></span>
         <span class="context-pill" *ngIf="terminalName"><span class="muted">Terminal</span> <strong>{{terminalName}}</strong></span>
         <a class="btn btn-ghost btn-sm" routerLink="/cash">Caja</a>
-        <button class="btn btn-ghost btn-sm" (click)="goSetup()">Cambiar contexto</button>
+        <button class="btn btn-ghost btn-sm" (click)="goSetup()">Cambiar caja</button>
       </div>
     </div>
 
@@ -73,7 +71,7 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
 
       <div class="pos-counter-cart">
         <div class="card" style="height:100%;">
-          <div class="card-header"><div><h2 class="card-title" style="font-size:18px;">Carrito</h2><p class="card-subtitle">{{cart.length}} artículo(s)</p></div><button class="btn btn-ghost btn-sm" (click)="clearCart()" [disabled]="cart.length===0">Vaciar</button></div>
+          <div class="card-header"><div><h2 class="card-title" style="font-size:18px;">Carrito y cobro</h2><p class="card-subtitle">{{cart.length}} artículo(s) · total RD$ {{total() | number:'1.2-2'}}</p></div><button class="btn btn-ghost btn-sm" (click)="clearCart()" [disabled]="cart.length===0">Vaciar</button></div>
           <div class="card-body" style="padding:12px;overflow:auto;max-height:320px;">
             <div *ngFor="let l of cart; let i=index" class="pos-counter-line">
               <div style="min-width:0;">
@@ -95,29 +93,8 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
               <div class="muted" style="font-size:13px;font-weight:700;text-transform:uppercase;">Total</div>
               <div class="pos-counter-total-value">RD$ {{ total() | number:'1.2-2' }}</div>
             </div>
-            <div class="field" style="margin-top:10px;">
-              <label class="label">Monto recibido (efectivo)</label>
-              <input class="input" style="min-height:52px;font-size:22px;font-weight:700;" [(ngModel)]="cashPay" type="number" min="0">
-            </div>
-            <div class="pos-numpad">
-              <button class="btn" *ngFor="let n of ['7','8','9','4','5','6','1','2','3','0','.','⌫']" (click)="numpadPress(n)">{{n}}</button>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
-              <button class="btn btn-secondary" style="flex:1;" (click)="setExactCash()">Exacto</button>
-              <button class="btn btn-ghost" style="flex:1;" (click)="numpadClear()">Limpiar</button>
-            </div>
-            <div class="pos-change-box" [class.positive]="change()>=0" style="margin-top:10px;">
-              <span>Cambio</span><strong>RD$ {{ change() | number:'1.2-2' }}</strong>
-            </div>
-            <div class="field" style="margin-top:10px;">
-              <label class="label">Cliente (fiado)</label>
-              <select class="input" [(ngModel)]="selectedCustomerId">
-                <option value="">Sin cliente</option>
-                <option *ngFor="let c of customers" [value]="c.id">{{c.name}} ({{c.phone || 's/tel'}})</option>
-              </select>
-            </div>
-            <div class="field"><label class="label">Crédito (fiado)</label><input class="input" [(ngModel)]="creditPay" type="number" min="0"></div>
-            <button class="btn btn-primary pos-counter-pay-btn" (click)="confirmSale()" [disabled]="submitting || !cashSessionId || cart.length===0">
+            <p class="muted" style="margin:10px 0 0;font-size:12px;"></p>
+            <button class="btn btn-primary pos-counter-pay-btn" (click)="openPayModal()" [disabled]="submitting || !cashSessionId || cart.length===0">
               {{submitting ? 'Procesando...' : 'COBRAR'}}
             </button>
             <div *ngIf="lastSale" class="pos-post-sale" style="margin-top:10px;">
@@ -158,7 +135,7 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
       </div>
       <div class="pos-hybrid-cart">
         <div class="card">
-          <div class="card-header"><div><h2 class="card-title">Carrito</h2><p class="card-subtitle">{{cart.length}} artículo(s)</p></div><button class="btn btn-ghost btn-sm" (click)="clearCart()">Vaciar</button></div>
+          <div class="card-header"><div><h2 class="card-title">Carrito y cobro</h2><p class="card-subtitle">{{cart.length}} artículo(s) · RD$ {{total() | number:'1.2-2'}}</p></div><button class="btn btn-ghost btn-sm" (click)="clearCart()">Vaciar</button></div>
           <div class="table-wrap" style="max-height:340px;overflow:auto;">
             <table>
               <thead><tr><th>Producto</th><th>Cant.</th><th class="num">Total</th><th></th></tr></thead>
@@ -180,18 +157,9 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
             </table>
           </div>
           <div class="card-body" style="border-top:1px solid var(--border);">
-            <div style="display:flex;justify-content:space-between;font-size:20px;font-weight:800;margin-bottom:10px;"><span>Total</span><span>RD$ {{total()|number:'1.2-2'}}</span></div>
-            <div class="pos-pay-grid">
-              <div class="field"><label class="label">Efectivo</label><input class="input" [(ngModel)]="cashPay" type="number" min="0"></div>
-              <div class="field"><label class="label">Tarjeta</label><input class="input" [(ngModel)]="cardPay" type="number" min="0"></div>
-              <div class="field"><label class="label">Transferencia</label><input class="input" [(ngModel)]="transferPay" type="number" min="0"></div>
-              <div class="field"><label class="label">Crédito</label><input class="input" [(ngModel)]="creditPay" type="number" min="0"></div>
-            </div>
-            <div class="field"><label class="label">Cliente (fiado)</label>
-              <select class="input" [(ngModel)]="selectedCustomerId"><option value="">Sin cliente</option><option *ngFor="let c of customers" [value]="c.id">{{c.name}}</option></select>
-            </div>
-            <div class="pos-change-box" [class.positive]="change()>=0"><span>Cambio</span><strong>RD$ {{change()|number:'1.2-2'}}</strong></div>
-            <button class="btn btn-primary pos-confirm-btn" (click)="confirmSale()" [disabled]="submitting || !cashSessionId || cart.length===0">{{submitting ? 'Procesando...' : 'COBRAR / CONFIRMAR VENTA'}}</button>
+            <div style="display:flex;justify-content:space-between;font-size:20px;font-weight:800;margin-bottom:6px;"><span>Total</span><span>RD$ {{total()|number:'1.2-2'}}</span></div>
+            <p class="muted" style="margin:0 0 12px;font-size:12px;"></p>
+            <button class="btn btn-primary pos-confirm-btn" (click)="openPayModal()" [disabled]="submitting || !cashSessionId || cart.length===0">{{submitting ? 'Procesando...' : 'COBRAR / CONFIRMAR VENTA'}}</button>
             <div *ngIf="lastSale" class="pos-post-sale" style="margin-top:10px;"><div><div style="font-weight:800;color:var(--success);">Venta confirmada</div><div>{{lastSale.sale_number}}</div></div><div style="display:flex;gap:8px;"><a class="btn btn-primary btn-sm" [routerLink]="['/sales', lastSale.id, 'ticket']">Ticket</a><button class="btn btn-secondary btn-sm" (click)="newSale()">Nueva venta</button></div></div>
           </div>
         </div>
@@ -247,19 +215,13 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
 
       <div class="pos-scanner-side">
         <div class="card">
+          <div class="card-header"><div><h2 class="card-title">Cobro</h2><p class="card-subtitle">Total y confirmación.</p></div><span class="badge" [class.badge-success]="cashSessionId" [class.badge-danger]="!cashSessionId">{{cashSessionId ? 'Caja abierta' : 'Caja cerrada'}}</span></div>
           <div class="card-body" style="padding:14px;">
-            <div class="muted" style="font-size:11px;text-transform:uppercase;font-weight:700;">Total</div>
+            <div class="muted" style="font-size:11px;text-transform:uppercase;font-weight:700;">Total a cobrar</div>
             <div style="font-size:38px;font-weight:900;line-height:1;color:var(--text);margin:6px 0 12px;">RD$ {{total()|number:'1.2-2'}}</div>
-            <div class="field"><label class="label">Descuento línea</label><input #discountInput class="input" type="number" min="0" [ngModel]="selectedLine()?.discount_amount || 0" (ngModelChange)="setSelectedDiscount($event)"></div>
-            <div class="field"><label class="label">Efectivo</label><input class="input" [(ngModel)]="cashPay" type="number" min="0"></div>
-            <div class="field"><label class="label">Tarjeta</label><input class="input" [(ngModel)]="cardPay" type="number" min="0"></div>
-            <div class="field"><label class="label">Transferencia</label><input class="input" [(ngModel)]="transferPay" type="number" min="0"></div>
-            <div class="field"><label class="label">Crédito</label><input class="input" [(ngModel)]="creditPay" type="number" min="0"></div>
-            <div class="field"><label class="label">Cliente</label>
-              <select class="input" [(ngModel)]="selectedCustomerId"><option value="">Sin cliente</option><option *ngFor="let c of customers" [value]="c.id">{{c.name}}</option></select>
-            </div>
-            <div class="pos-change-box" [class.positive]="change()>=0"><span>Cambio</span><strong>RD$ {{change()|number:'1.2-2'}}</strong></div>
-            <button class="btn btn-primary pos-confirm-btn" style="margin-top:10px;" (click)="confirmSale()" [disabled]="submitting || !cashSessionId || cart.length===0">{{submitting ? 'Procesando...' : 'F10 COBRAR'}}</button>
+            <div class="field"><label class="label">Descuento línea seleccionada</label><input #discountInput class="input" type="number" min="0" [ngModel]="selectedLine()?.discount_amount || 0" (ngModelChange)="setSelectedDiscount($event)"></div>
+            <p class="muted" style="margin:0 0 12px;font-size:12px;">El método de pago y el cambio se confirman en el modal.</p>
+            <button class="btn btn-primary pos-confirm-btn" style="margin-top:4px;" (click)="openPayModal()" [disabled]="submitting || !cashSessionId || cart.length===0">{{submitting ? 'Procesando...' : 'F10 COBRAR'}}</button>
             <div *ngIf="lastSale" class="pos-post-sale" style="margin-top:10px;"><div><div style="font-weight:800;color:var(--success);">Confirmada</div><div class="mono">{{lastSale.sale_number}}</div></div><a class="btn btn-primary btn-sm" [routerLink]="['/sales', lastSale.id, 'ticket']">Ticket</a></div>
           </div>
         </div>
@@ -274,10 +236,68 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
       <span><strong>Esc</strong> Limpiar búsqueda</span>
     </div>
 
+
+    <!-- Modal cobro -->
+    <div class="modal-backdrop" *ngIf="showPayModal" (click)="showPayModal=false">
+      <div class="modal" style="max-width:760px;" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h2 class="card-title" style="margin:0;font-size:20px;">Cobrar venta</h2>
+            <p class="card-subtitle">Confirma montos y método de pago antes de registrar la venta.</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" (click)="showPayModal=false">Cerrar</button>
+        </div>
+        <div class="modal-body">
+          <div class="pos-total-box" style="margin-bottom:14px;">
+            <div class="pos-total-label">Total a cobrar</div>
+            <div class="pos-total-value">RD$ {{ total() | number:'1.2-2' }}</div>
+            <div class="pos-total-meta"><span>Artículos: <strong>{{cartItemCount()}}</strong></span><span>Pagado: <strong>RD$ {{paid() | number:'1.2-2'}}</strong></span></div>
+          </div>
+
+          <div class="grid grid-2 gap-12">
+            <div class="field" style="margin:0;"><label class="label">Efectivo</label><input class="input" type="number" min="0" [(ngModel)]="cashPay"></div>
+            <div class="field" style="margin:0;display:flex;align-items:end;">
+              <button class="btn btn-ghost btn-sm" type="button" (click)="showMorePay=!showMorePay">{{showMorePay ? 'Ocultar otras formas' : 'Tarjeta / transferencia / fiado'}}</button>
+            </div>
+            <ng-container *ngIf="showMorePay">
+              <div class="field" style="margin:0;"><label class="label">Tarjeta</label><input class="input" type="number" min="0" [(ngModel)]="cardPay"></div>
+              <div class="field" style="margin:0;"><label class="label">Transferencia</label><input class="input" type="number" min="0" [(ngModel)]="transferPay"></div>
+              <div class="field" style="margin:0;"><label class="label">Crédito (fiado)</label><input class="input" type="number" min="0" [(ngModel)]="creditPay"></div>
+            </ng-container>
+          </div>
+
+          <div class="field" style="margin-top:12px;" *ngIf="showMorePay || creditPay>0">
+            <label class="label">Cliente (requerido para crédito)</label>
+            <select class="input" [(ngModel)]="selectedCustomerId">
+              <option value="">Sin cliente</option>
+              <option *ngFor="let c of customers" [value]="c.id">{{c.name}}</option>
+            </select>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" type="button" (click)="setExactCash()">Monto exacto</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="cashPay=0;cardPay=0;transferPay=0;creditPay=0">Limpiar</button>
+          </div>
+          <div class="pos-change-box" [class.positive]="change()>=0" style="margin-top:10px;">
+            <span>Cambio</span><strong>RD$ {{ change() | number:'1.2-2' }}</strong>
+          </div>
+
+          <div *ngIf="error" class="alert alert-error" style="margin-top:10px;">{{error}}</div>
+          <div *ngIf="paid() < total()" class="alert alert-warn" style="margin-top:10px;">Falta pago: RD$ {{(total()-paid()) | number:'1.2-2'}}</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn" (click)="showPayModal=false" [disabled]="submitting">Volver al carrito</button>
+          <button class="btn btn-primary" (click)="confirmSale()" [disabled]="submitting || cart.length===0 || !cashSessionId">{{submitting ? 'Procesando...' : 'Confirmar venta'}}</button>
+        </div>
+      </div>
+    </div>
     <!-- Shared: recent sales / detail (all layouts) -->
     <div class="card" style="margin-top:18px;">
-      <div class="card-header"><h2 class="card-title">Ventas recientes</h2><button class="btn btn-ghost btn-sm" (click)="loadSales()">Actualizar</button></div>
-      <div class="table-wrap">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:10px;"><h2 class="card-title">Ventas recientes</h2><span class="badge badge-muted">{{sales.length}}</span></div>
+        <div style="display:flex;gap:8px;"><button class="btn btn-ghost btn-sm" (click)="loadSales()">Actualizar</button><button class="btn btn-ghost btn-sm" (click)="showRecentSales=!showRecentSales">{{showRecentSales ? 'Ocultar' : 'Mostrar'}}</button></div>
+      </div>
+      <div class="table-wrap" *ngIf="showRecentSales">
         <table>
           <thead><tr><th>Número</th><th>Estado</th><th class="num">Total</th></tr></thead>
           <tbody>
@@ -290,7 +310,7 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
           </tbody>
         </table>
       </div>
-      <div *ngIf="selectedSale" style="padding:14px 16px;border-top:1px solid var(--border);">
+      <div *ngIf="selectedSale && showRecentSales" style="padding:14px 16px;border-top:1px solid var(--border);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
           <div><div class="label" style="margin-bottom:4px;">Detalle de venta</div><div style="font-weight:600;">{{selectedSale.sale_number || selectedSale.id}}</div></div>
           <span class="badge" [class.badge-success]="selectedSale.status==='CONFIRMED'" [class.badge-danger]="selectedSale.status==='VOIDED'">{{selectedSale.status}}</span>
@@ -309,7 +329,7 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
 
     <div class="mobile-pos-bar">
       <div><div style="font-size:12px;color:var(--text-muted);">Total</div><strong>RD$ {{ total() | number:'1.2-2' }}</strong></div>
-      <div style="display:flex;gap:8px;"><button class="btn" (click)="scrollTo('carrito')">Carrito</button><button class="btn btn-primary" (click)="scrollTo('cobro')">Cobrar</button></div>
+      <div style="display:flex;gap:8px;"><button class="btn" (click)="scrollTo('carrito')">Carrito</button><button class="btn btn-primary" (click)="openPayModal()">Cobrar</button></div>
     </div>
   </div>
   `,
@@ -328,6 +348,8 @@ export class PosPage implements OnInit {
   openingAmount=1000; countedAmount=0; search=''; products:Product[]=[]; topSold:Product[]=[]; cart:CartLine[]=[]; sales:Sale[]=[]; selectedSale:any=null;
   cashPay=0; cardPay=0; transferPay=0; creditPay=0; submitting=false; loadingCash=false; lastSale:any=null;
   customers:any[]=[]; selectedCustomerId='';
+  showPayModal=false;
+  showRecentSales=false;
   selectedCategory=''; showAllProducts=false; scanQty=1; selectedLineIndex=0;
 
   get profile() { return getBusinessProfile(this.auth.businessType()); }
@@ -360,7 +382,7 @@ export class PosPage implements OnInit {
         if (b) this.branchName = b.name;
       }, error: () => {} });
     }
-    if (!this.cashSessionId || !this.cashRegisterId) { this.router.navigateByUrl('/setup'); }
+    if (!this.cashSessionId || !this.cashRegisterId) { this.router.navigateByUrl('/cash?open=1'); }
   }
 
   goSetup() { this.router.navigateByUrl('/setup'); }
@@ -448,9 +470,16 @@ export class PosPage implements OnInit {
     if (e.key === 'F2') { e.preventDefault(); this.focusSearch(); }
     if (e.key === 'F4') { e.preventDefault(); this.qtyInput?.nativeElement?.focus(); this.qtyInput?.nativeElement?.select(); }
     if (e.key === 'F8') { e.preventDefault(); this.discountInput?.nativeElement?.focus(); this.discountInput?.nativeElement?.select(); }
-    if (e.key === 'F10') { e.preventDefault(); this.confirmSale(); }
+    if (e.key === 'F10') { e.preventDefault(); this.openPayModal(); }
     if (e.key === 'Escape') { this.search=''; this.focusSearch(); }
     if (e.key === 'Delete') { if (this.cart[this.selectedLineIndex]) this.removeLine(this.selectedLineIndex); }
+  }
+
+  openPayModal() {
+    if (!this.cashSessionId) { this.error = 'No hay sesión de caja abierta. Ve a Caja/Setup.'; return; }
+    if (this.cart.length===0) { this.error = 'Agrega al menos un producto.'; return; }
+    if (this.paid() <= 0 || this.paid() < this.total()) { this.setExactCash(); }
+    this.error=''; this.showPayModal=true;
   }
 
   validateSale(): string {
@@ -490,7 +519,14 @@ export class PosPage implements OnInit {
     };
     this.submitting=true; this.error=''; this.notice='';
     this.http.post<any>(`${this.apiBase}/sales/confirm/`, payload, this.h()).subscribe({
-      next:(s)=>{ this.submitting=false; this.lastSale=s; this.notice=`Venta ${s.sale_number} confirmada.`; this.cart=[]; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.creditPay=0; this.selectedCustomerId=''; this.loadProducts(); this.loadSales(); this.loadTopSold(); this.focusSearch(); },
+      next:(s)=>{
+        this.submitting=false; this.showPayModal=false; this.lastSale=s;
+        this.notice=`Venta ${s.sale_number} confirmada.`;
+        this.cart=[]; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.creditPay=0; this.selectedCustomerId='';
+        this.loadProducts(); this.loadSales(); this.loadTopSold();
+        // imprimir ticket inmediatamente
+        this.router.navigate(['/sales', s.id, 'ticket'], { queryParams: { print: '1' } });
+      },
       error:(e)=>{ this.submitting=false; this.error=this.fmtErr(e); }
     });
   }

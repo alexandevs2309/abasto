@@ -22,7 +22,7 @@ type Product = {
     <div>
       <p class="eyebrow">Catálogo · Modo {{profile.label}}</p>
       <h1 class="page-title">Catálogo de productos</h1>
-      <p class="page-sub">{{profile.catalogSubtitle}}</p>
+      <p class="page-sub">{{profile.catalogSubtitle}} (Aquí defines productos y precios; las existencias se mueven en Inventario.)</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn" (click)="loadProducts()">Actualizar</button>
@@ -60,7 +60,7 @@ type Product = {
         <div class="field"><label class="label" for="pbar">Código de barras</label><input class="input" id="pbar" [(ngModel)]="form.barcode"></div>
         <div class="field"><label class="label">Categoría</label><select class="input" [(ngModel)]="form.category"><option [ngValue]="null">Sin categoría</option><option *ngFor="let c of categories" [ngValue]="c.id">{{c.name}}</option></select></div>
         <div class="field"><label class="label" for="pprice">Precio venta *</label><input class="input" id="pprice" type="number" min="0" step="0.01" [(ngModel)]="form.price"></div>
-        <div class="field"><label class="label" for="pcost">Costo</label><input class="input" id="pcost" type="number" min="0" step="0.01" [(ngModel)]="form.cost"></div>
+        <div class="field" *ngIf="auth.hasCapability('view_costs')"><label class="label" for="pcost">Costo</label><input class="input" id="pcost" type="number" min="0" step="0.01" [(ngModel)]="form.cost"></div>
         <div class="field"><label class="label" for="ptax">Impuesto (%)</label><input class="input" id="ptax" type="number" min="0" step="0.01" [(ngModel)]="form.tax_rate"></div>
         <div class="field"><label class="label">Controla inventario</label><select class="input" [(ngModel)]="form.track_inventory"><option [ngValue]="true">Sí</option><option [ngValue]="false">No</option></select></div>
         <div class="field"><label class="label">Estado</label><select class="input" [(ngModel)]="form.is_active"><option [ngValue]="true">Activo</option><option [ngValue]="false">Inactivo</option></select></div>

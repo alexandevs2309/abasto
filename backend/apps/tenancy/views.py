@@ -58,9 +58,12 @@ class BranchViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Branch.objects.select_related("company").all().order_by("code")
+        company_id = self.request.query_params.get('company') or self.request.headers.get('X-Company-Id')
         if user.is_superuser:
-            return qs
+            return qs.filter(company_id=company_id) if company_id else qs
         company_ids = Membership.objects.filter(user=user, is_active=True).values_list("company_id", flat=True)
+        if company_id and str(company_id) in [str(x) for x in company_ids]:
+            company_ids = [company_id]
         return qs.filter(company_id__in=company_ids)
 
     def perform_create(self, serializer):

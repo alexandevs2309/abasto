@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 
 type User = { id:string; username:string; email:string; first_name:string; last_name:string; is_active:boolean; };
-type Membership = { id:string; user:string; company:string; branch:string|null; role:string; is_active:boolean; created_at:string; };
+type Membership = { id:string; user:string; company:string; branch:string|null; role:string; is_active:boolean; capability_overrides?: any; created_at:string; };
 type Branch = { id:string; name:string; };
 
 @Component({
@@ -46,24 +46,62 @@ type Branch = { id:string; name:string; };
       </div>
 
       <div class="card">
-        <div class="card-header"><h2 class="card-title">Nuevo usuario</h2></div>
+        <div class="card-header"><h2 class="card-title">{{userForm.id ? 'Editar usuario' : 'Nuevo usuario'}}</h2></div>
         <div class="card-body">
-          <p class="muted" style="font-size:12px;margin-top:0;">Crea el usuario (cuenta). Luego asigna membresía en la sección derecha.</p>
-          <div class="field"><label class="label">Usuario</label><input class="input" [(ngModel)]="userForm.username"></div>
-          <div class="field"><label class="label">Contraseña</label><input class="input" type="password" [(ngModel)]="userForm.password"></div>
-          <div class="field"><label class="label">Email</label><input class="input" [(ngModel)]="userForm.email"></div>
+          <p class="muted" style="font-size:12px;margin-top:0;">{{userForm.id ? 'Edita los datos de la cuenta.' : 'Crea la cuenta y asígnale acceso a este negocio en un solo paso.'}}</p>
+          <div class="field"><label class="label">Usuario</label><input class="input" [(ngModel)]="userForm.username" [disabled]="!!userForm.id"></div>
+          <div class="field"><label class="label">Contraseña {{userForm.id ? '(dejar vacío para no cambiar)' : ''}}</label><input class="input" type="password" [(ngModel)]="userForm.password"></div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div class="field"><label class="label">Nombre</label><input class="input" [(ngModel)]="userForm.first_name"></div>
             <div class="field"><label class="label">Apellido</label><input class="input" [(ngModel)]="userForm.last_name"></div>
           </div>
+          <div class="field"><label class="label">Teléfono</label><input class="input" [(ngModel)]="userForm.phone" placeholder="809-000-0000"></div>
+          <div class="field"><label class="label">Email</label><input class="input" [(ngModel)]="userForm.email"></div>
+          <div *ngIf="!userForm.id" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="field">
+              <label class="label">Rol</label>
+              <select class="input" [(ngModel)]="userForm.role">
+                <option value="admin">Administrador</option>
+                <option value="supervisor">Supervisor</option>
+                <option value="cashier">Cajero</option>
+                <option value="auditor">Auditor (solo lectura)</option>
+                <option value="warehouse">Almacén</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label">Sucursal (opcional)</label>
+              <select class="input" [(ngModel)]="userForm.branch">
+                <option value="">Todas / sin asignar</option>
+                <option *ngFor="let b of branches" [value]="b.id">{{b.name}}</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" [(ngModel)]="userForm.is_active" id="uactive"><label for="uactive" class="label" style="margin:0;">Usuario activo</label></div>
           <div *ngIf="userFormError" class="alert alert-error">{{userFormError}}</div>
           <div *ngIf="userFormNotice" class="alert alert-success">{{userFormNotice}}</div>
-          <button class="btn btn-primary" (click)="saveUser()" [disabled]="savingUser">{{savingUser ? 'Creando...' : 'Crear usuario'}}</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" (click)="saveUser()" [disabled]="savingUser">{{savingUser ? 'Guardando...' : (userForm.id ? 'Guardar cambios' : 'Crear usuario')}}</button>
+            <button class="btn" *ngIf="userForm.id" (click)="resetUserForm()">Cancelar</button>
+          </div>
+
+          <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px;">
+            <div class="muted" style="font-size:12px;font-weight:700;margin-bottom:8px;">Usuarios existentes</div>
+            <div *ngFor="let u of users" style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;">
+              <div>
+                <div style="font-weight:600;">{{u.username}} <span class="muted" *ngIf="!u.is_active">(inactivo)</span></div>
+                <div class="muted" style="font-size:11px;">{{u.first_name || ''}} {{u.last_name || ''}} <span *ngIf="u.phone">· {{u.phone}}</span></div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-ghost btn-sm" (click)="editUser(u)">Editar</button>
+                <button class="btn btn-ghost btn-sm" (click)="deleteUser(u)">Eliminar</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-header"><h2 class="card-title">Membresías</h2><span class="muted" style="font-size:12px;">{{memberships.length}}</span></div>
+        <div class="card-header"><h2 class="card-title">Usuarios del negocio</h2><span class="muted" style="font-size:12px;">{{memberships.length}}</span></div>
         <div class="card-body" *ngIf="loadingMemberships">Cargando membresías...</div>
         <div class="table-wrap" *ngIf="!loadingMemberships">
           <table>
@@ -86,7 +124,17 @@ type Branch = { id:string; name:string; };
     <div class="card">
       <div class="card-header"><h2 class="card-title">{{form.id ? 'Editar membresía' : 'Nueva membresía'}}</h2></div>
       <div class="card-body">
-        <p class="muted" style="font-size:12px;margin-top:0;">Solo owner/admin puede crear o editar membresías (backend). La empresa se fija al contexto actual.</p>
+        <p class="muted" style="font-size:12px;margin-top:0;">Solo owner/admin puede crear o editar membresías. Roles fijos (código): permisos granulares por rol; editor RBAC por permiso queda pendiente.</p>
+        <div class="alert alert-info" style="margin-bottom:12px;font-size:12px;">
+          <strong>Permisos por rol (resumen):</strong>
+          <div style="margin-top:6px;display:grid;gap:4px;">
+            <div><strong>Admin/Owner:</strong> gestión total.</div>
+            <div><strong>Supervisor:</strong> ventas, caja, inventario, compras, gastos, reportes (sin usuarios/config estructural).</div>
+            <div><strong>Cajero:</strong> vender, ver inventario, abrir/cerrar caja, clientes.</div>
+            <div><strong>Almacén:</strong> productos/inventario/compras/recepciones (sin ventas/caja).</div>
+            <div><strong>Auditor:</strong> solo lectura (ventas, inventario, caja, compras, gastos, reportes, auditoría).</div>
+          </div>
+        </div>
         <div class="field">
           <label class="label">Usuario</label>
           <select class="input" [(ngModel)]="form.user" [disabled]="!!form.id">
@@ -101,6 +149,8 @@ type Branch = { id:string; name:string; };
             <option value="admin">Admin</option>
             <option value="supervisor">Supervisor</option>
             <option value="cashier">Cajero</option>
+            <option value="warehouse">Almacén / Inventario</option>
+            <option value="auditor">Auditor (solo lectura)</option>
           </select>
         </div>
         <div class="field">
@@ -114,6 +164,23 @@ type Branch = { id:string; name:string; };
           <input type="checkbox" [(ngModel)]="form.is_active" id="mactive">
           <label for="mactive" class="label" style="margin:0;">Membresía activa</label>
         </div>
+        <details style="margin:10px 0 12px;">
+          <summary class="muted" style="cursor:pointer;font-size:12px;font-weight:700;">Permisos granulares (overrides)</summary>
+          <div style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--surface-alt);">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px;">
+              <div class="muted" style="font-size:11px;">Marca <strong>Permitir</strong> o <strong>Denegar</strong> para sobreescribir el rol. Si no marcas nada, aplica el rol.</div>
+              <button type="button" class="btn btn-ghost btn-sm" (click)="resetOverrides()">Restablecer al rol</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1.4fr 70px 70px;gap:6px;align-items:center;font-size:12px;">
+              <div class="muted" style="font-weight:700;">Permiso</div><div class="muted" style="font-weight:700;">Permitir</div><div class="muted" style="font-weight:700;">Denegar</div>
+              <ng-container *ngFor="let c of capCatalog">
+                <div>{{c.l}}</div>
+                <div><input type="checkbox" [checked]="overrideAllow[c.k]" (change)="toggleOverride('allow', c.k, $any($event.target).checked)"></div>
+                <div><input type="checkbox" [checked]="overrideDeny[c.k]" (change)="toggleOverride('deny', c.k, $any($event.target).checked)"></div>
+              </ng-container>
+            </div>
+          </div>
+        </details>
         <div *ngIf="formError" class="alert alert-error">{{formError}}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary" (click)="save()" [disabled]="saving">{{saving ? 'Guardando...' : (form.id ? 'Guardar cambios' : 'Crear membresía')}}</button>
@@ -139,8 +206,20 @@ export class UsersPage implements OnInit {
   error = '';
   notice = '';
   formError = '';
-  form: any = { id: '', user: '', role: 'cashier', branch: '', is_active: true };
-  userForm: any = { username:'', password:'', email:'', first_name:'', last_name:'' };
+  form: any = { id: '', user: '', role: 'cashier', branch: '', is_active: true, capability_overrides: '{"allow":[],"deny":[]}' };
+  capCatalog = [
+    {k:'view_sales',l:'Ver ventas'},{k:'create_sales',l:'Crear ventas'},{k:'void_sales',l:'Anular ventas'},
+    {k:'view_cash',l:'Ver caja'},{k:'open_cash',l:'Abrir caja'},{k:'close_cash',l:'Cerrar caja'},
+    {k:'view_inventory',l:'Ver inventario'},{k:'manage_inventory',l:'Ajustar inventario'},
+    {k:'manage_products',l:'Gestionar productos'},{k:'view_customers',l:'Ver clientes'},{k:'manage_customers',l:'Gestionar clientes'},
+    {k:'view_purchases',l:'Ver compras'},{k:'manage_purchases',l:'Gestionar compras'},{k:'void_purchases',l:'Anular compras/pagos'},
+    {k:'view_expenses',l:'Ver gastos'},{k:'manage_expenses',l:'Gestionar gastos'},
+    {k:'view_reports',l:'Ver reportes'},{k:'view_audit',l:'Ver auditoría'},{k:'view_costs',l:'Ver costos'},
+    {k:'manage_users',l:'Gestionar usuarios'},{k:'manage_settings',l:'Gestionar configuración'},
+  ];
+  overrideAllow: Record<string, boolean> = {};
+  overrideDeny: Record<string, boolean> = {};
+  userForm: any = { id:'', username:'', password:'', email:'', first_name:'', last_name:'', phone:'', is_active:true, role:'cashier', branch:'' };
   savingUser = false; userFormError=''; userFormNotice='';
 
   ngOnInit() { this.loadAll(); }
@@ -148,22 +227,27 @@ export class UsersPage implements OnInit {
 
   loadAll() { this.loadUsers(); this.loadMemberships(); this.loadBranches(); }
 
+  private companyParam() {
+    const cid = this.auth.companyId();
+    return cid ? `?company=${encodeURIComponent(cid)}` : '';
+  }
+
   loadUsers() {
     this.loadingUsers = true;
-    this.http.get<any>(`${this.apiBase}/users/`, this.h()).subscribe({
+    this.http.get<any>(`${this.apiBase}/users/${this.companyParam()}`, this.h()).subscribe({
       next: (r) => { this.users = r.results ?? r; this.loadingUsers = false; },
       error: (e) => { this.loadingUsers = false; this.error = this.fmtErr(e); }
     });
   }
   loadMemberships() {
     this.loadingMemberships = true;
-    this.http.get<any>(`${this.apiBase}/memberships/`, this.h()).subscribe({
+    this.http.get<any>(`${this.apiBase}/memberships/${this.companyParam()}`, this.h()).subscribe({
       next: (r) => { this.memberships = r.results ?? r; this.loadingMemberships = false; },
       error: (e) => { this.loadingMemberships = false; this.error = this.fmtErr(e); }
     });
   }
   loadBranches() {
-    this.http.get<any>(`${this.apiBase}/branches/`, this.h()).subscribe({
+    this.http.get<any>(`${this.apiBase}/branches/${this.companyParam()}`, this.h()).subscribe({
       next: (r) => { this.branches = r.results ?? r; },
       error: () => {}
     });
@@ -178,15 +262,31 @@ export class UsersPage implements OnInit {
     return this.branches.find(b => b.id === id)?.name || id.slice(0, 8);
   }
   roleLabel(r: string) {
-    const map: any = { owner:'Owner', admin:'Admin', supervisor:'Supervisor', cashier:'Cajero' };
+    const map: any = { owner:'Owner', admin:'Admin', supervisor:'Supervisor', cashier:'Cajero', warehouse:'Almacén / Inventario', auditor:'Auditor (solo lectura)' };
     return map[r] || r;
   }
 
   edit(m: Membership) {
-    this.form = { id: m.id, user: m.user, role: m.role, branch: m.branch || '', is_active: m.is_active };
+    const ov = m.capability_overrides || {allow:[],deny:[]};
+    this.form = { id: m.id, user: m.user, role: m.role, branch: m.branch || '', is_active: m.is_active, capability_overrides: JSON.stringify(ov) };
+    this.syncOverrideMaps(ov);
     this.formError = ''; this.notice = '';
   }
-  resetForm() { this.form = { id:'', user:'', role:'cashier', branch:'', is_active:true }; this.formError=''; }
+  resetForm() { this.form = { id:'', user:'', role:'cashier', branch:'', is_active:true, capability_overrides: '{"allow":[],"deny":[]}' }; this.overrideAllow={}; this.overrideDeny={}; this.formError=''; }
+  syncOverrideMaps(ov:any){
+    this.overrideAllow={}; this.overrideDeny={};
+    for(const k of (ov?.allow||[])) this.overrideAllow[k]=true;
+    for(const k of (ov?.deny||[])) this.overrideDeny[k]=true;
+  }
+  resetOverrides(){ this.overrideAllow={}; this.overrideDeny={}; this.form.capability_overrides='{"allow":[],"deny":[]}'; }
+  toggleOverride(kind:'allow'|'deny', cap:string, checked:boolean){
+    const map = kind==='allow' ? this.overrideAllow : this.overrideDeny;
+    map[cap]=checked;
+    if(checked){ const other = kind==='allow'?this.overrideDeny:this.overrideAllow; other[cap]=false; }
+    const allow = Object.keys(this.overrideAllow).filter(k=>this.overrideAllow[k]);
+    const deny = Object.keys(this.overrideDeny).filter(k=>this.overrideDeny[k]);
+    this.form.capability_overrides = JSON.stringify({allow, deny});
+  }
 
   save() {
     if (this.saving) return;
@@ -199,6 +299,7 @@ export class UsersPage implements OnInit {
       branch: this.form.branch || null,
       role: this.form.role,
       is_active: !!this.form.is_active,
+      capability_overrides: (()=>{ try { return JSON.parse(this.form.capability_overrides || '{"allow":[],"deny":[]}'); } catch { return {allow:[],deny:[]}; } })(),
     };
     this.saving = true;
     const req = this.form.id
@@ -219,11 +320,66 @@ export class UsersPage implements OnInit {
     if (this.savingUser) return;
     this.userFormError=''; this.userFormNotice='';
     if (!this.userForm.username.trim()) { this.userFormError='Usuario requerido.'; return; }
-    if (!this.userForm.password || this.userForm.password.length < 8) { this.userFormError='Contraseña mínima 8 caracteres.'; return; }
+    if (!this.userForm.id && (!this.userForm.password || this.userForm.password.length < 8)) { this.userFormError='Contraseña mínima 8 caracteres.'; return; }
+    if (this.userForm.id && this.userForm.password && this.userForm.password.length < 8) { this.userFormError='Contraseña mínima 8 caracteres.'; return; }
     this.savingUser = true;
-    this.http.post<any>(`${this.apiBase}/users/`, this.userForm, this.h()).subscribe({
-      next: (u) => { this.savingUser=false; this.userFormNotice=`Usuario ${u.username} creado.`; this.userForm={username:'',password:'',email:'',first_name:'',last_name:''}; this.loadUsers(); },
+    const payload:any = { username:this.userForm.username, email:this.userForm.email, first_name:this.userForm.first_name, last_name:this.userForm.last_name, phone:this.userForm.phone, is_active:this.userForm.is_active };
+    if (this.userForm.password) payload.password = this.userForm.password;
+    const isEdit = !!this.userForm.id;
+    const req = isEdit
+      ? this.http.patch<any>(`${this.apiBase}/users/${this.userForm.id}/`, payload, this.h())
+      : this.http.post<any>(`${this.apiBase}/users/`, { ...payload, password: this.userForm.password }, this.h());
+    req.subscribe({
+      next: (u) => {
+        if (isEdit) {
+          this.savingUser=false;
+          this.userFormNotice='Usuario actualizado.';
+          this.resetUserForm();
+          this.loadUsers();
+          return;
+        }
+        // create membership in active company (single-step flow)
+        const memPayload:any = {
+          user: u.id,
+          company: this.auth.companyId(),
+          role: this.userForm.role || 'cashier',
+          is_active: true,
+          branch: this.userForm.branch || null,
+        };
+        if (!memPayload.branch) memPayload.branch = null;
+        this.http.post<any>(`${this.apiBase}/memberships/`, memPayload, this.h()).subscribe({
+          next: () => {
+            this.savingUser=false;
+            this.userFormNotice=`Usuario ${u.username} creado y agregado al negocio.`;
+            this.resetUserForm(false);
+            this.loadUsers();
+            this.loadMemberships();
+          },
+          error: (e) => {
+            this.savingUser=false;
+            // user was created but membership failed
+            if (!this.users.find(x=>x.id===u.id)) this.users = [u, ...this.users];
+            this.form.user = u.id;
+            this.userFormError = 'Usuario creado, pero no se pudo asignar el rol: ' + this.fmtErr(e);
+            this.resetUserForm(false);
+          }
+        });
+      },
       error: (e) => { this.savingUser=false; this.userFormError=this.fmtErr(e); }
+    });
+  }
+
+  editUser(u:any) {
+    this.userForm = { id:u.id, username:u.username||'', password:'', email:u.email||'', first_name:u.first_name||'', last_name:u.last_name||'', phone:u.phone||'', is_active: u.is_active!==false };
+    this.userFormError=''; this.userFormNotice='';
+  }
+  resetUserForm(clearNotice=true){ this.userForm = { id:'', username:'', password:'', email:'', first_name:'', last_name:'', phone:'', is_active:true, role:'cashier', branch:'' }; this.userFormError=''; if (clearNotice) this.userFormNotice=''; }
+
+  deleteUser(u:any) {
+    if (!confirm(`¿Eliminar/desactivar usuario ${u.username}?`)) return;
+    this.http.delete(`${this.apiBase}/users/${u.id}/`, this.h()).subscribe({
+      next: () => { this.userFormNotice='Usuario eliminado/desactivado.'; this.loadUsers(); this.loadMemberships(); },
+      error: (e) => { this.userFormError=this.fmtErr(e); }
     });
   }
 

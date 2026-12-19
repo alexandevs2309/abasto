@@ -40,4 +40,8 @@ export DB_PASSWORD=""
 export DB_HOST=127.0.0.1
 export DB_PORT="$PORT"
 
-pytest -q "$@"
+# Show summary clearly; avoid double -q suppressing summary.
+if [ "$#" -eq 0 ]; then
+  set -- -q
+fi
+python -m pytest "$@"

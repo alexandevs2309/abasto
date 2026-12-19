@@ -31,7 +31,7 @@ class InventoryMovementViewSet(viewsets.ModelViewSet):
             qs = qs.filter(company_id__in=ids)
 
         params = self.request.query_params
-        company = params.get('company')
+        company = (params.get('company') or self.request.headers.get('X-Company-Id'))
         branch = params.get('branch')
         product = params.get('product')
         sku = params.get('sku')
@@ -70,6 +70,12 @@ class InventoryMovementViewSet(viewsets.ModelViewSet):
                     qs = qs.filter(created_at__lte=d)
                 else:
                     qs = qs.filter(created_at__date__lte=d)
+        company = (params.get('company') or self.request.headers.get('X-Company-Id'))
+        if ids is not None and company:
+            from apps.core.permissions import scoped_branch_ids
+            b = scoped_branch_ids(self.request.user, company)
+            if b is not None:
+                qs = qs.filter(branch_id__in=b)
         return qs
 
     def create(self, request, *args, **kwargs):
@@ -88,11 +94,8 @@ class InventoryMovementViewSet(viewsets.ModelViewSet):
         if branch.company_id != company.id or product.company_id != company.id:
             raise ValidationError({'detail': 'Sucursal/producto no pertenece a la empresa.'})
         if not user.is_superuser:
-            allowed = Membership.objects.filter(user=user, company=company, is_active=True).filter(
-                Q(branch_id__isnull=True) | Q(branch_id=branch.id)
-            ).exists()
-            if not allowed:
-                raise PermissionDenied('No perteneces a esta empresa/sucursal.')
+            from apps.core.permissions import enforce_branch_scope
+            enforce_branch_scope(user, company.id, branch.id)
         require_capability(user, company.id, 'manage_inventory')
 
         movement, product_locked = create_manual_movement(

@@ -29,9 +29,9 @@ class CashSessionSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'company', 'branch', 'cash_register', 'opened_by', 'closed_by', 'status',
             'opening_amount', 'expected_amount', 'counted_amount', 'difference_amount',
-            'opened_at', 'closed_at', 'note'
+            'opened_at', 'closed_at', 'note', 'count_breakdown'
         ]
-        read_only_fields = ['id', 'opened_by', 'closed_by', 'status', 'expected_amount', 'counted_amount', 'difference_amount', 'opened_at', 'closed_at']
+        read_only_fields = ['id', 'opened_by', 'closed_by', 'status', 'expected_amount', 'counted_amount', 'difference_amount', 'opened_at', 'closed_at', 'count_breakdown']
 
 
 class OpenCashSessionSerializer(serializers.Serializer):
@@ -41,5 +41,6 @@ class OpenCashSessionSerializer(serializers.Serializer):
 
 
 class CloseCashSessionSerializer(serializers.Serializer):
-    counted_amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
+    counted_amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
     note = serializers.CharField(required=False, allow_blank=True, default='')
+    denominations = serializers.JSONField(required=False)

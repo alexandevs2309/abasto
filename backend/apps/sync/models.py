@@ -11,6 +11,9 @@ class Device(models.Model):
     registered_by = models.ForeignKey('identity.User', on_delete=models.PROTECT, null=True, blank=True, related_name='registered_devices')
     last_seen_at = models.DateTimeField(null=True, blank=True)
     app_version = models.CharField(max_length=32, blank=True)
+    token_hash = models.CharField(max_length=128, blank=True, default='')
+    token_hint = models.CharField(max_length=16, blank=True, default='')
+    revoked_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

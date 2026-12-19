@@ -74,3 +74,41 @@ def me(request):
         "memberships": _memberships_payload(request.user),
         "capabilities": sorted(user_capabilities(request.user)),
     })
+
+
+from rest_framework.views import APIView
+from rest_framework.permissions import AllowAny
+from django.db import transaction
+from apps.tenancy.models import Company
+from .models import User
+
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @transaction.atomic
+    def post(self, request):
+        data = request.data or {}
+        username = (data.get('username') or '').strip()
+        password = data.get('password') or ''
+        email = (data.get('email') or '').strip()
+        company_name = (data.get('company_name') or '').strip()
+        business_type = (data.get('business_type') or '').strip()
+        if not username or not password or not company_name:
+            return Response({'detail': 'Usuario, contraseña y nombre del negocio son requeridos.'}, status=status.HTTP_400_BAD_REQUEST)
+        if len(password) < 8:
+            return Response({'detail': 'La contraseña debe tener al menos 8 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
+        if User.objects.filter(username=username).exists():
+            return Response({'detail': 'Ese usuario ya existe.'}, status=status.HTTP_400_BAD_REQUEST)
+        user = User.objects.create_user(username=username, password=password, email=email)
+        company = Company.objects.create(name=company_name, business_type=business_type or '')
+        Membership.objects.create(user=user, company=company, role=Membership.ROLE_OWNER, is_active=True)
+        Token.objects.filter(user=user).delete()
+        token = Token.objects.create(user=user)
+        return Response({
+            'token': token.key,
+            'user': UserSerializer(user).data,
+            'memberships': _memberships_payload(user),
+            'capabilities': sorted(user_capabilities(user)),
+        }, status=status.HTTP_201_CREATED)

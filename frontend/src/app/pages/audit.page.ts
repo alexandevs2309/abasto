@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 type Audit={id:string;occurred_at:string;actor_username?:string;action:string;entity_type:string;entity_id:string;source:string;before_json:any;after_json:any;correlation_id:string};
 @Component({standalone:true,imports:[CommonModule,FormsModule],template:`
-<div class="page-header"><div><h1 class="page-title">Auditoría</h1><p class="page-sub">Historial de eventos (solo lectura).</p></div><button class="btn" (click)="load()">Actualizar</button></div>
+<div class="page-header"><div><p class="eyebrow">Análisis</p><h1 class="page-title">Auditoría</h1><p class="page-sub">Trazabilidad de eventos del sistema (solo lectura). Útil para revisar acciones y cambios.</p></div><button class="btn" (click)="load()">Actualizar</button></div>
 <div *ngIf="error" class="alert alert-error">{{error}}</div>
 <div class="card" style="margin-bottom:16px;"><div class="card-body" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end;">
   <div class="field" style="margin:0;"><label class="label">Acción</label><input class="input" [(ngModel)]="filters.action" placeholder="sale.confirm"></div>

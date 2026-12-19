@@ -14,15 +14,15 @@ type Profile = { id:'colmado'|'minimarket'|'supermarket'; name:string; desc:stri
   <div class="page-header">
     <div>
       <p class="eyebrow">Configuración</p>
-      <h1 class="page-title">Tipo de negocio</h1>
-      <p class="page-sub">Selecciona el perfil comercial de tu empresa. Esto adapta la experiencia visual y operativa; no limita tus datos ni permisos.</p>
+      <h1 class="page-title">Perfil del negocio</h1>
+      <p class="page-sub">Define el tipo de negocio (colmado/minimarket/supermercado) para adaptar la experiencia. No cambia permisos ni datos; solo presentación y enfoque operativo.</p>
     </div>
   </div>
 
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
   <div *ngIf="notice" class="alert alert-success">{{notice}}</div>
 
-  <div class="card" style="margin-bottom:18px;">
+  <div class="card" style="margin-bottom:18px;" *ngIf="!currentCompany()">
     <div class="card-header"><h2 class="card-title">Crear nuevo negocio</h2></div>
     <div class="card-body">
       <div class="field" style="max-width:420px;">
@@ -53,9 +53,12 @@ type Profile = { id:'colmado'|'minimarket'|'supermarket'; name:string; desc:stri
   <div class="card" *ngIf="currentCompany()">
     <div class="card-header"><h2 class="card-title">Empresa actual</h2></div>
     <div class="card-body" style="display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;">
-      <div>
-        <div style="font-weight:700;font-size:16px;">{{currentCompany()?.company_name}}</div>
-        <div class="muted" style="font-size:13px;margin-top:4px;">Perfil: <strong>{{auth.businessTypeLabel()}}</strong></div>
+      <div style="flex:1;min-width:260px;">
+        <div class="field" style="margin:0 0 8px;">
+          <label class="label">Nombre del negocio</label>
+          <input class="input" [(ngModel)]="companyName" placeholder="Nombre del negocio">
+        </div>
+        <div class="muted" style="font-size:13px;margin-top:4px;">Tipo actual: <strong>{{auth.businessTypeLabel()}}</strong></div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <select class="input" style="width:auto;min-width:180px;" [(ngModel)]="changeType">
@@ -63,7 +66,7 @@ type Profile = { id:'colmado'|'minimarket'|'supermarket'; name:string; desc:stri
           <option value="minimarket">Minimarket</option>
           <option value="supermarket">Supermercado</option>
         </select>
-        <button class="btn btn-secondary" (click)="saveProfile()" [disabled]="savingProfile || !changeType">Guardar perfil</button>
+        <button class="btn btn-primary" (click)="saveProfile()" [disabled]="savingProfile || !changeType">Guardar cambios</button>
       </div>
     </div>
   </div>
@@ -89,6 +92,7 @@ export class BusinessSetupPage {
   private router = inject(Router);
   apiBase = this.auth.apiBase;
   name = '';
+  companyName = '';
   selected: 'colmado'|'minimarket'|'supermarket' | '' = '';
   changeType: 'colmado'|'minimarket'|'supermarket' = 'colmado';
   saving = false; savingProfile=false; error=''; notice='';
@@ -102,6 +106,7 @@ export class BusinessSetupPage {
   constructor() {
     const bt = this.auth.businessType();
     if (bt) this.changeType = bt;
+    this.companyName = this.currentCompany()?.company_name || '';
   }
 
   currentCompany() { return this.auth.currentMembership(); }
@@ -123,12 +128,14 @@ export class BusinessSetupPage {
     const company = this.currentCompany();
     if (!company || !this.changeType || this.savingProfile) return;
     this.savingProfile=true; this.error=''; this.notice='';
-    this.http.patch<any>(`${this.apiBase}/companies/${company.company_id}/`, { business_type: this.changeType }, this.h()).subscribe({
+    const payload:any = { business_type: this.changeType };
+    if (this.companyName.trim()) payload.name = this.companyName.trim();
+    this.http.patch<any>(`${this.apiBase}/companies/${company.company_id}/`, payload, this.h()).subscribe({
       next: () => {
-        this.savingProfile=false; this.notice='Perfil comercial actualizado.';
-        this.auth.loadMe().subscribe();
+        this.savingProfile=false; this.notice='Cambios guardados.';
+        this.auth.loadMe().subscribe({ next: ()=>{ this.companyName = this.currentCompany()?.company_name || this.companyName; } });
       },
-      error: (e) => { this.savingProfile=false; this.error = e?.error?.business_type?.[0] || e?.error?.detail || 'No se pudo actualizar el perfil.'; }
+      error: (e) => { this.savingProfile=false; this.error = e?.error?.name?.[0] || e?.error?.business_type?.[0] || e?.error?.detail || 'No se pudo guardar.'; }
     });
   }
 }

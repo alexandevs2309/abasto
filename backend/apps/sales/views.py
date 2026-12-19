@@ -39,6 +39,12 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
         if p.get('date_from'): qs = qs.filter(created_at__date__gte=p['date_from'])
         if p.get('date_to'): qs = qs.filter(created_at__date__lte=p['date_to'])
         if p.get('payment_method'): qs = qs.filter(payments__method=p['payment_method']).distinct()
+        company = (p.get('company') or self.request.headers.get('X-Company-Id'))
+        if ids is not None and company:
+            from apps.core.permissions import scoped_branch_ids
+            b = scoped_branch_ids(self.request.user, company)
+            if b is not None:
+                qs = qs.filter(branch_id__in=b)
         return qs
 
     @action(detail=False, methods=['post'], url_path='confirm')
@@ -58,11 +64,9 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
 
         user = request.user
         if not user.is_superuser:
-            from django.db.models import Q
-            allowed = Membership.objects.filter(user=user, company=company, is_active=True).filter(Q(branch_id__isnull=True) | Q(branch_id=branch.id)).exists()
-            if not allowed:
-                raise PermissionDenied('No perteneces a esta empresa/sucursal.')
-            if not user_has_company_role(user, company.id, BRANCH_WRITE_ROLES + ['cashier']):
+            from apps.core.permissions import enforce_branch_scope
+            enforce_branch_scope(user, company.id, branch.id)
+            if not user_has_company_role(user, company.id, BRANCH_WRITE_ROLES + ['cashier', 'owner']):
                 raise PermissionDenied('No tienes rol para vender.')
 
         # normalize line product refs

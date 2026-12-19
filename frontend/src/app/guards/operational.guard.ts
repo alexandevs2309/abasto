@@ -6,11 +6,12 @@ import { OperationalContextService } from '../services/operational-context.servi
 export const operationalGuard: CanActivateFn = () => {
   const ctx = inject(OperationalContextService);
   const router = inject(Router);
-  return ctx.validate().pipe(
+  return ctx.ensureReady().pipe(
     map((status) => {
-      if (status === 'valid') return true;
+      if (status === 'ready') return true;
       if (status === 'unauthorized') return router.createUrlTree(['/login']);
-      // invalid/forbidden/network_error -> setup (network_error keeps context; setup shows retry)
+      if (status === 'needs_cash_session') return router.createUrlTree(['/cash'], { queryParams: { open: '1' } });
+      // needs_setup or network_error
       return router.createUrlTree(['/setup']);
     })
   );

@@ -27,13 +27,22 @@ def _scoped_company_ids(user):
     return Membership.objects.filter(user=user, is_active=True).values_list('company_id', flat=True)
 
 
+def _requested_company_id(request):
+    return request.query_params.get('company') or request.headers.get('X-Company-Id')
+
+
 class TerminalViewSet(viewsets.ModelViewSet):
     serializer_class = TerminalSerializer
 
     def get_queryset(self):
         qs = Terminal.objects.select_related('company', 'branch').all()
+        company_id = _requested_company_id(self.request)
         ids = _scoped_company_ids(self.request.user)
-        return qs if ids is None else qs.filter(company_id__in=ids)
+        if ids is None:
+            return qs.filter(company_id=company_id) if company_id else qs
+        if company_id and str(company_id) in [str(x) for x in ids]:
+            ids = [company_id]
+        return qs.filter(company_id__in=ids)
 
     def perform_create(self, serializer):
         company = serializer.validated_data['company']
@@ -58,8 +67,13 @@ class CashRegisterViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = CashRegister.objects.select_related('company', 'branch', 'terminal').all()
+        company_id = _requested_company_id(self.request)
         ids = _scoped_company_ids(self.request.user)
-        return qs if ids is None else qs.filter(company_id__in=ids)
+        if ids is None:
+            return qs.filter(company_id=company_id) if company_id else qs
+        if company_id and str(company_id) in [str(x) for x in ids]:
+            ids = [company_id]
+        return qs.filter(company_id__in=ids)
 
     def perform_create(self, serializer):
         company = serializer.validated_data['company']
@@ -97,6 +111,12 @@ class CashSessionViewSet(viewsets.ModelViewSet):
             if p.get(key): qs = qs.filter(**{field: p[key]})
         if p.get('date_from'): qs = qs.filter(opened_at__date__gte=p['date_from'])
         if p.get('date_to'): qs = qs.filter(opened_at__date__lte=p['date_to'])
+        company = (p.get('company') or self.request.headers.get('X-Company-Id'))
+        if ids is not None and company:
+            from apps.core.permissions import scoped_branch_ids
+            b = scoped_branch_ids(self.request.user, company)
+            if b is not None:
+                qs = qs.filter(branch_id__in=b)
         return qs
 
     @action(detail=False, methods=['post'], url_path='open')
@@ -112,6 +132,8 @@ class CashSessionViewSet(viewsets.ModelViewSet):
             raise ValidationError({'cash_register': 'Caja no encontrada.'})
         if not request.user.is_superuser and not Membership.objects.filter(user=request.user, company=reg.company, is_active=True).exists():
             raise PermissionDenied('No perteneces a esta empresa.')
+        from apps.core.permissions import enforce_branch_scope
+        enforce_branch_scope(request.user, reg.company_id, reg.branch_id)
         require_capability(request.user, reg.company_id, 'open_cash')
         from django.db import IntegrityError
         try:
@@ -150,7 +172,34 @@ class CashSessionViewSet(viewsets.ModelViewSet):
             ins = session.movements.filter(movement_type__in=[CashMovement.TYPE_IN, CashMovement.TYPE_SALE]).aggregate(t=Sum('amount'))['t'] or Decimal('0.00')
             outs = session.movements.filter(movement_type__in=[CashMovement.TYPE_OUT, CashMovement.TYPE_REFUND]).aggregate(t=Sum('amount'))['t'] or Decimal('0.00')
             expected = Decimal(session.opening_amount) + ins - outs
-            counted = s.validated_data['counted_amount']
+            denominations = s.validated_data.get('denominations')
+            counted = s.validated_data.get('counted_amount')
+            breakdown = None
+            if denominations is not None:
+                total = Decimal('0.00')
+                breakdown = []
+                items = denominations.items() if isinstance(denominations, dict) else denominations
+                if isinstance(denominations, dict):
+                    for value, qty in items:
+                        v = Decimal(str(value)); q = Decimal(str(qty))
+                        if q < 0: raise ValidationError({'denominations': 'Cantidad inválida.'})
+                        line_total = (v * q).quantize(Decimal('0.01'))
+                        total += line_total
+                        breakdown.append({'value': str(v), 'qty': str(q), 'total': str(line_total)})
+                elif isinstance(denominations, list):
+                    for row in items:
+                        v = Decimal(str(row.get('value')))
+                        q = Decimal(str(row.get('qty', 0)))
+                        if q < 0: raise ValidationError({'denominations': 'Cantidad inválida.'})
+                        line_total = (v * q).quantize(Decimal('0.01'))
+                        total += line_total
+                        breakdown.append({'value': str(v), 'qty': str(q), 'total': str(line_total)})
+                else:
+                    raise ValidationError({'denominations': 'Formato inválido.'})
+                counted = total.quantize(Decimal('0.01'))
+            if counted is None:
+                raise ValidationError({'counted_amount': 'Debes enviar counted_amount o denominations.'})
+            counted = Decimal(str(counted)).quantize(Decimal('0.01'))
             session.expected_amount = expected
             session.counted_amount = counted
             session.difference_amount = counted - expected
@@ -158,12 +207,63 @@ class CashSessionViewSet(viewsets.ModelViewSet):
             session.closed_by = request.user
             session.closed_at = timezone.now()
             session.note = (session.note + '\n' + s.validated_data.get('note', '')).strip()
-            session.save(update_fields=['expected_amount','counted_amount','difference_amount','status','closed_by','closed_at','note','updated_at'])
+            if breakdown is not None:
+                session.count_breakdown = {'items': breakdown, 'total': str(counted)}
+            session.save(update_fields=['expected_amount','counted_amount','difference_amount','status','closed_by','closed_at','note','count_breakdown','updated_at'])
         log_action(actor=request.user, company=session.company, action='cash_session.closed', entity_type='CashSession', entity_id=session.id, after={'expected': str(session.expected_amount), 'counted': str(session.counted_amount), 'difference': str(session.difference_amount)})
         enqueue_outbox(company=session.company, branch=session.branch, entity_type='CashSession', entity_id=str(session.id),
                        event_type='cash.session.closed', idempotency_key=f'cash.session.closed:{session.id}',
                        payload={'session_id': str(session.id), 'expected': str(session.expected_amount), 'counted': str(session.counted_amount), 'difference': str(session.difference_amount)})
         return Response(CashSessionSerializer(session).data)
+
+    @action(detail=True, methods=['get'], url_path='summary')
+    def summary(self, request, pk=None):
+        session = self.get_object()
+        require_capability(request.user, session.company_id, 'view_cash')
+        qs = CashMovement.objects.filter(session=session)
+        def sum_amount(*types, reference_type=None):
+            q = qs
+            if types:
+                q = q.filter(movement_type__in=types)
+            if reference_type:
+                q = q.filter(reference_type=reference_type)
+            return q.aggregate(t=Sum('amount'))['t'] or Decimal('0.00')
+
+        sales_in = sum_amount('IN', 'SALE', reference_type='SALE')
+        refunds_out = sum_amount('OUT', 'REFUND', reference_type='REFUND')
+        manual_in = sum_amount('IN', reference_type='MANUAL')
+        manual_out = sum_amount('OUT', reference_type='MANUAL')
+        supplier_pay_out = sum_amount('OUT', reference_type='SUPPLIER_PAYMENT')
+        supplier_pay_void_in = sum_amount('IN', reference_type='SUPPLIER_PAYMENT_VOID')
+        expense_out = sum_amount('OUT', reference_type='EXPENSE')
+        expense_void_in = sum_amount('IN', reference_type='EXPENSE_VOID')
+        customer_in = sum_amount('IN', reference_type='CUSTOMER_PAYMENT')
+        total_in = qs.filter(movement_type__in=['IN','SALE']).aggregate(t=Sum('amount'))['t'] or Decimal('0.00')
+        total_out = qs.filter(movement_type__in=['OUT','REFUND']).aggregate(t=Sum('amount'))['t'] or Decimal('0.00')
+        expected = (Decimal(session.opening_amount) + total_in - total_out).quantize(Decimal('0.01'))
+        return Response({
+            'session_id': str(session.id),
+            'status': session.status,
+            'opened_at': session.opened_at,
+            'closed_at': session.closed_at,
+            'opening_amount': str(Decimal(session.opening_amount).quantize(Decimal('0.01'))),
+            'expected_amount': str(expected),
+            'counted_amount': str(session.counted_amount) if session.counted_amount is not None else None,
+            'difference_amount': str(session.difference_amount) if session.difference_amount is not None else None,
+            'breakdown': {
+                'sales_cash_in': str(sales_in),
+                'customer_payments_in': str(customer_in),
+                'manual_in': str(manual_in),
+                'manual_out': str(manual_out),
+                'supplier_payments_out': str(supplier_pay_out),
+                'supplier_payment_reversals_in': str(supplier_pay_void_in),
+                'expenses_out': str(expense_out),
+                'expense_reversals_in': str(expense_void_in),
+                'refunds_out': str(refunds_out),
+                'total_in': str(total_in),
+                'total_out': str(total_out),
+            }
+        })
 
 
 class CashMovementViewSet(viewsets.ModelViewSet):
@@ -176,7 +276,7 @@ class CashMovementViewSet(viewsets.ModelViewSet):
         if ids is not None:
             qs = qs.filter(company_id__in=ids)
         params = self.request.query_params
-        company = params.get('company')
+        company = (params.get('company') or self.request.headers.get('X-Company-Id'))
         branch = params.get('branch')
         session = params.get('session')
         movement_type = params.get('movement_type')
@@ -194,6 +294,12 @@ class CashMovementViewSet(viewsets.ModelViewSet):
             qs = qs.filter(reference_type=reference_type)
         if reference_id:
             qs = qs.filter(reference_id=reference_id)
+        company = (params.get('company') or self.request.headers.get('X-Company-Id'))
+        if ids is not None and company:
+            from apps.core.permissions import scoped_branch_ids
+            b = scoped_branch_ids(self.request.user, company)
+            if b is not None:
+                qs = qs.filter(branch_id__in=b)
         return qs
 
     def create(self, request, *args, **kwargs):
@@ -207,6 +313,8 @@ class CashMovementViewSet(viewsets.ModelViewSet):
             ids = _scoped_company_ids(request.user)
             if ids is None or session.company_id not in set(ids):
                 raise PermissionDenied('No perteneces a esta empresa.')
+            from apps.core.permissions import enforce_branch_scope
+            enforce_branch_scope(request.user, session.company_id, session.branch_id)
         require_capability(request.user, session.company_id, 'open_cash')
         movement = create_manual_cash_movement(
             user=request.user, session=session, movement_type=v['movement_type'], amount=v['amount'],

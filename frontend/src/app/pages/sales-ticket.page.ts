@@ -18,7 +18,8 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
       <p class="page-sub">Vista imprimible del comprobante.</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <a class="btn" routerLink="/sales">Volver a ventas</a>
+      <a class="btn" routerLink="/pos">Nueva venta</a>
+      <a class="btn" routerLink="/sales">Ventas</a>
       <button class="btn btn-primary" (click)="print()" [disabled]="!sale">Imprimir</button>
     </div>
   </div>
@@ -95,7 +96,12 @@ export class SalesTicketPage implements OnInit {
     if (!id) { this.error = 'Venta no especificada.'; return; }
     this.loading = true;
     this.http.get<Sale>(`${this.apiBase}/sales/${id}/`, this.auth.headers()).subscribe({
-      next: (s) => { this.sale = s; this.loading = false; },
+      next: (s) => {
+        this.sale = s; this.loading = false;
+        if (this.route.snapshot.queryParamMap.get('print') === '1') {
+          setTimeout(() => window.print(), 300);
+        }
+      },
       error: (e) => {
         this.loading = false;
         if (e?.status === 401) { this.auth.logout(); this.router.navigateByUrl('/login'); return; }

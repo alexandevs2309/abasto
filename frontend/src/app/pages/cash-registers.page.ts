@@ -2,11 +2,11 @@ import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 type Branch={id:string;name:string}; type Terminal={id:string;name:string;branch:string}; type CashRegister={id:string;company:string;branch:string;terminal:string;name:string;is_active:boolean};
-@Component({standalone:true,imports:[CommonModule,FormsModule],template:`
-<div class="page-header"><div><h1 class="page-title">Cajas registradoras</h1><p class="page-sub">Cajas asociadas a terminales.</p></div><button class="btn" (click)="load()">Actualizar</button></div>
+@Component({standalone:true,imports:[CommonModule,FormsModule,RouterLink],template:`
+<div class="page-header"><div><p class="eyebrow">Configuración</p><h1 class="page-title">Cajas registradoras (configuración)</h1><p class="page-sub">Define las cajas físicas/lógicas de cada terminal. Para abrir o cerrar una sesión de caja, usa <a routerLink="/cash">Caja</a> o <a routerLink="/setup">Contexto operativo</a>.</p></div><button class="btn" (click)="load()">Actualizar</button></div>
 <div *ngIf="error" class="alert alert-error">{{error}}</div><div *ngIf="notice" class="alert alert-success">{{notice}}</div>
 <div class="inventory-grid">
 <div class="card"><div class="card-header"><h2 class="card-title">Listado</h2></div><div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Sucursal</th><th>Terminal</th><th>Estado</th><th></th></tr></thead><tbody>

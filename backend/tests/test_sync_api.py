@@ -112,14 +112,57 @@ def test_sync_device_revoked_and_cross_company_blocked():
     reg = api.post('/api/v1/sync/devices/', {'company': str(c1.id), 'name': 'Caja 1'}, format='json')
     assert reg.status_code == 201
     device_id = reg.data['id']
+    device_token = reg.data['device_token']
+    assert device_token
+    assert reg.data['token_hint']
 
     # cross-company cannot use device
     api2 = APIClient(); api2.force_authenticate(user=other)
     r = api2.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k20','payload':{}}]}, format='json')
     assert r.status_code == 403
 
+    # missing/invalid token blocked
+    rbad = api.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k20b','payload':{}}]}, format='json')
+    assert rbad.status_code == 403
+    rbad2 = api.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k20c','payload':{}}]}, format='json', HTTP_X_DEVICE_TOKEN='wrong')
+    assert rbad2.status_code == 403
+
+    # valid token works
+    rok = api.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k20d','payload':{}}]}, format='json', HTTP_X_DEVICE_TOKEN=device_token)
+    assert rok.status_code == 200
+    assert rok.data['results'][0]['status'] == 'ACK'
+
     # revoke device
     from apps.sync.models import Device
     Device.objects.filter(id=device_id).update(is_active=False)
-    r2 = api.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k21','payload':{}}]}, format='json')
+    r2 = api.post('/api/v1/sync/push/', {'company': str(c1.id), 'device_id': device_id, 'events':[{'event_type':'x','entity_type':'X','entity_id':'1','idempotency_key':'k21','payload':{}}]}, format='json', HTTP_X_DEVICE_TOKEN=device_token)
     assert r2.status_code == 403
+
+@pytest.mark.django_db
+def test_sync_pull_cursor_is_deterministic_and_composite():
+    owner = User.objects.create_user(username='sc1', password='x')
+    company = Company.objects.create(name='CC')
+    Membership.objects.create(user=owner, company=company, role=Membership.ROLE_OWNER, is_active=True)
+    # create outbox rows with same created_at
+    from django.utils import timezone
+    from datetime import timedelta
+    ts = timezone.now()
+    o1 = SyncOutbox.objects.create(company=company, entity_type='X', entity_id='1', event_type='x.v1', payload={}, idempotency_key='c1')
+    o2 = SyncOutbox.objects.create(company=company, entity_type='X', entity_id='2', event_type='x.v1', payload={}, idempotency_key='c2')
+    o3 = SyncOutbox.objects.create(company=company, entity_type='X', entity_id='3', event_type='x.v1', payload={}, idempotency_key='c3')
+    SyncOutbox.objects.filter(id__in=[o1.id,o2.id,o3.id]).update(created_at=ts)
+
+    api = APIClient(); api.force_authenticate(user=owner)
+    r1 = api.get(f'/api/v1/sync/pull/?company={company.id}&limit=2')
+    assert r1.status_code == 200
+    assert len(r1.data['events']) == 2
+    cursor = r1.data['next_cursor']
+    assert cursor and cursor != ''
+    ids1 = {e['id'] for e in r1.data['events']}
+
+    r2 = api.get(f'/api/v1/sync/pull/?company={company.id}&limit=2&cursor={cursor}')
+    assert r2.status_code == 200
+    ids2 = {e['id'] for e in r2.data['events']}
+    assert len(ids2) == 1
+    assert ids1.isdisjoint(ids2)
+    assert ids1 | ids2 == {str(o1.id), str(o2.id), str(o3.id)}

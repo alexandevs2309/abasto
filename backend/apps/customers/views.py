@@ -28,7 +28,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
         ids = _company_ids(self.request.user)
         if ids is not None:
             qs = qs.filter(company_id__in=ids)
-        company = self.request.query_params.get('company')
+        company = self.request.query_params.get('company') or self.request.headers.get('X-Company-Id')
         if company:
             qs = qs.filter(company_id=company)
         search = self.request.query_params.get('search')

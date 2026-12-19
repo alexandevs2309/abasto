@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 type Category={id:string;company:string;name:string;description:string;is_active:boolean};
 @Component({standalone:true,imports:[CommonModule,FormsModule],template:`
-<div class="page-header"><div><h1 class="page-title">Categorías</h1><p class="page-sub">Categorías de productos.</p></div><button class="btn" (click)="load()">Actualizar</button></div>
+<div class="page-header"><div><p class="eyebrow">Catálogo</p><h1 class="page-title">Categorías</h1><p class="page-sub">Organiza los productos por categoría (se usan en catálogo, POS e inventario).</p></div><button class="btn" (click)="load()">Actualizar</button></div>
 <div *ngIf="error" class="alert alert-error">{{error}}</div><div *ngIf="notice" class="alert alert-success">{{notice}}</div>
 <div class="inventory-grid">
 <div class="card"><div class="card-header"><h2 class="card-title">Listado</h2></div><div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Descripción</th><th>Estado</th><th></th></tr></thead><tbody>

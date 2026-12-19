@@ -1,10 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod sync;
+
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
+
+use sync::{SyncConfig, SyncManager, SyncSnapshot};
 
 struct BackendProcess(Option<Child>);
 
@@ -37,30 +41,22 @@ fn wait_for_port(host: &str, port: u16, timeout_secs: u64) -> bool {
 }
 
 fn spawn_backend() -> Option<BackendProcess> {
-    // Skip if already running (dev/manual)
     if TcpStream::connect(("127.0.0.1", 8000)).is_ok() {
         return None;
     }
-
     let data_dir = app_data_dir();
     let _ = fs::create_dir_all(data_dir.join("media"));
     let db_path = data_dir.join("abasto.sqlite3");
-
-    // Configurable command for packaged/dev runtime.
     let backend_dir = env::var("ABASTO_BACKEND_DIR").unwrap_or_else(|_| "../backend".into());
     let python = env::var("ABASTO_PYTHON").unwrap_or_else(|_| "python3".into());
     let manage = PathBuf::from(&backend_dir).join("manage.py");
-
     if !manage.exists() {
         eprintln!("[abasto] manage.py no encontrado en {:?}. Inicia backend manualmente.", manage);
         return None;
     }
-
     let settings = env::var("DJANGO_SETTINGS_MODULE").unwrap_or_else(|_| "config.settings.dev".into());
     let db_name = db_path.to_string_lossy().to_string();
     let media_root = data_dir.join("media").to_string_lossy().to_string();
-
-    // Run migrations (best effort)
     let _ = Command::new(&python)
         .current_dir(&backend_dir)
         .arg("manage.py").arg("migrate").arg("--noinput")
@@ -69,33 +65,74 @@ fn spawn_backend() -> Option<BackendProcess> {
         .env("DB_NAME", &db_name)
         .env("MEDIA_ROOT", &media_root)
         .status();
-
     let mut cmd = Command::new(&python);
     cmd.current_dir(&backend_dir)
-        .arg("manage.py")
-        .arg("runserver")
-        .arg("127.0.0.1:8000")
+        .arg("manage.py").arg("runserver").arg("127.0.0.1:8000")
         .env("DJANGO_SETTINGS_MODULE", &settings)
         .env("DB_ENGINE", "django.db.backends.sqlite3")
         .env("DB_NAME", &db_name)
         .env("MEDIA_ROOT", &media_root)
         .env("ABASTO_DATA_DIR", data_dir.to_string_lossy().to_string());
-
     match cmd.spawn() {
         Ok(child) => Some(BackendProcess(Some(child))),
-        Err(e) => {
-            eprintln!("[abasto] No se pudo iniciar backend: {e}");
-            None
-        }
+        Err(e) => { eprintln!("[abasto] No se pudo iniciar backend: {e}"); None }
     }
+}
+
+#[tauri::command]
+fn sync_get_state(manager: tauri::State<'_, SyncManager>) -> SyncSnapshot {
+    manager.snapshot()
+}
+
+#[tauri::command]
+fn sync_start(app: tauri::AppHandle, manager: tauri::State<'_, SyncManager>, config: SyncConfig) -> Result<SyncSnapshot, String> {
+    manager.start(app, config)
+}
+
+#[tauri::command]
+fn sync_stop(app: tauri::AppHandle, manager: tauri::State<'_, SyncManager>) -> SyncSnapshot {
+    manager.stop(&app)
+}
+
+#[tauri::command]
+fn sync_trigger_now(app: tauri::AppHandle, manager: tauri::State<'_, SyncManager>) -> bool {
+    manager.trigger_now(&app);
+    true
+}
+
+#[tauri::command]
+fn sync_store_device_token(manager: tauri::State<'_, SyncManager>, device_id: String, token: String) -> Result<bool, String> {
+    manager.store_device_token(&device_id, &token)?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn sync_clear_device_token(manager: tauri::State<'_, SyncManager>, device_id: String) -> Result<bool, String> {
+    manager.clear_device_token(&device_id)?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn sync_has_device_token(manager: tauri::State<'_, SyncManager>, device_id: String) -> Result<bool, String> {
+    manager.has_device_token(&device_id)
 }
 
 fn main() {
     let _backend = spawn_backend();
-    // Wait briefly for backend health (port open). Non-fatal if not up.
     let _ = wait_for_port("127.0.0.1", 8000, 20);
 
+    let sync_state_path = app_data_dir().join("sync_state.json");
     tauri::Builder::default()
+        .manage(SyncManager::new(sync_state_path))
+        .invoke_handler(tauri::generate_handler![
+            sync_get_state,
+            sync_start,
+            sync_stop,
+            sync_trigger_now,
+            sync_store_device_token,
+            sync_clear_device_token,
+            sync_has_device_token
+        ])
         .run(tauri::generate_context!())
         .expect("error while running ABASTO desktop");
 }

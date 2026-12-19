@@ -7,7 +7,7 @@ from rest_framework.routers import DefaultRouter
 from apps.core.views import health
 from apps.tenancy.views import CompanyViewSet, BranchViewSet
 from apps.identity.views import MembershipViewSet
-from apps.identity.auth_views import LoginView, me, logout
+from apps.identity.auth_views import LoginView, RegisterView, me, logout
 from apps.identity.password_views import change_password, update_profile
 from apps.identity.user_views import UserViewSet
 from apps.audit.views import AuditLogViewSet
@@ -17,6 +17,8 @@ from apps.sales.views import SaleViewSet
 from apps.inventory.views import InventoryMovementViewSet
 from apps.customers.views import CustomerViewSet
 from apps.sync.views import SyncPushView, SyncPullView, SyncAckView, DeviceRegisterView, SyncStatusView
+from apps.purchases.views import SupplierViewSet, PurchaseOrderViewSet, GoodsReceiptViewSet, SupplierPayableViewSet, SupplierPaymentViewSet
+from apps.expenses.views import ExpenseViewSet, ExpenseCategoryViewSet
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 router = DefaultRouter()
@@ -34,12 +36,20 @@ router.register(r"cash-movements", CashMovementViewSet, basename="cash-movement"
 router.register(r"sales", SaleViewSet, basename="sale")
 router.register(r"inventory-movements", InventoryMovementViewSet, basename="inventory-movement")
 router.register(r"customers", CustomerViewSet, basename="customer")
+router.register(r"suppliers", SupplierViewSet, basename="supplier")
+router.register(r"purchase-orders", PurchaseOrderViewSet, basename="purchase-order")
+router.register(r"goods-receipts", GoodsReceiptViewSet, basename="goods-receipt")
+router.register(r"supplier-payables", SupplierPayableViewSet, basename="supplier-payable")
+router.register(r"supplier-payments", SupplierPaymentViewSet, basename="supplier-payment")
+router.register(r"expense-categories", ExpenseCategoryViewSet, basename="expense-category")
+router.register(r"expenses", ExpenseViewSet, basename="expense")
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", health, name="health-root"),
     path("api/v1/health/", health, name="health"),
     path("api/v1/auth/login/", LoginView.as_view(), name="auth-login"),
+    path("api/v1/auth/register/", RegisterView.as_view(), name="auth-register"),
     path("api/v1/auth/logout/", logout, name="auth-logout"),
     path("api/v1/auth/me/", me, name="auth-me"),
     path("api/v1/auth/profile/", update_profile, name="auth-profile"),

@@ -24,7 +24,12 @@ export class AuthService {
 
   get isAuthenticated() { return !!this.token(); }
 
-  headers() { return { headers: new HttpHeaders({ Authorization: `Token ${this.token()}` }) }; }
+  headers() {
+    const h: any = { Authorization: `Token ${this.token()}` };
+    if (this.companyId()) h['X-Company-Id'] = this.companyId();
+    if (this.branchId()) h['X-Branch-Id'] = this.branchId();
+    return { headers: new HttpHeaders(h) };
+  }
 
   login(username: string, password: string) {
     return this.http.post<any>(`${this.apiBase}/auth/login/`, { username, password }).pipe(
@@ -86,6 +91,19 @@ export class AuthService {
     return map[this.businessType()] || 'Sin clasificar';
   }
   hasCapability(cap: string) { return this.capabilities().includes(cap); }
+
+  landingRoute(): string {
+    const caps = this.capabilities();
+    const has = (c:string) => caps.includes(c);
+    const isAdminLike = has('manage_settings') || has('manage_users') || has('manage_branches');
+    const isCashierLike = has('create_sales') && !isAdminLike;
+    if (isCashierLike) return '/pos';
+    if (has('view_reports')) return '/reports';
+    if (has('create_sales')) return '/pos';
+    if (has('view_sales')) return '/sales';
+    if (has('view_inventory')) return '/inventory';
+    return '/profile';
+  }
 
   logout() {
     const token = this.token();

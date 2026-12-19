@@ -16,9 +16,9 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
   template: `
   <div class="page-header">
     <div>
-      <p class="eyebrow">Ventas · {{profile.label}}</p>
-      <h1 class="page-title">Ventas</h1>
-      <p class="page-sub">{{profile.salesSubtitle}}</p>
+      <p class="eyebrow">Operación · Historial</p>
+      <h1 class="page-title">Historial de ventas</h1>
+      <p class="page-sub">Historial y detalle de ventas confirmadas. Para registrar una venta nueva usa el POS.</p>
     </div>
     <div class="cluster">
       <a class="btn btn-primary" routerLink="/pos">Ir al POS</a>
@@ -53,7 +53,6 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
           <div class="field" style="margin:0;"><label class="label">Hasta</label><input class="input" type="date" [(ngModel)]="dateTo"></div>
         </div>
       </div>
-      <div class="card-body" *ngIf="loading">Cargando ventas...</div>
       <div class="card-body" *ngIf="loading">Cargando ventas...</div>
       <div *ngIf="!loading && profile.variant==='large'" style="padding:12px;display:grid;gap:10px;">
         <div *ngFor="let s of sales" (click)="selectSale(s.id)" style="cursor:pointer;border:1px solid var(--border);border-radius:14px;padding:14px;background:var(--surface);display:flex;justify-content:space-between;gap:12px;align-items:center;">

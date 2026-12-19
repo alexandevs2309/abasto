@@ -12,8 +12,9 @@ import { OperationalContextService } from '../services/operational-context.servi
   template: `
   <div class="page-header">
     <div>
-      <h1 class="page-title">Preparación operativa</h1>
-      <p class="page-sub">Configura el contexto de trabajo antes de abrir el punto de venta.</p>
+      <p class="eyebrow">Configuración</p>
+      <h1 class="page-title">Elegir caja de trabajo</h1>
+      <p class="page-sub">Solo úsalo si necesitas cambiar de sucursal, terminal o caja. Normalmente el sistema ya lo selecciona.</p>
     </div>
   </div>
 
@@ -23,13 +24,21 @@ import { OperationalContextService } from '../services/operational-context.servi
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
   <div *ngIf="notice" class="alert alert-success">{{notice}}</div>
   <div *ngIf="!auth.businessType()" class="alert alert-warn" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;">
-    <span>Tu negocio aún no tiene perfil comercial (colmado/minimarket/supermercado). Selecciónalo para adaptar la experiencia.</span>
-    <a class="btn btn-sm" routerLink="/business-setup">Seleccionar perfil</a>
+    <span>Elige el tipo de negocio para adaptar la pantalla (opcional).</span>
+    <a class="btn btn-sm" routerLink="/business-setup">Elegir tipo</a>
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-body" style="padding:12px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <div class="muted" style="font-size:12px;" *ngIf="auth.hasCapability('manage_settings')">¿Falta configurar? <a routerLink="/branches">Sucursales</a> · <a routerLink="/terminals">Terminales</a> · <a routerLink="/cash-registers">Cajas</a></div>
+      <div class="muted" style="font-size:12px;" *ngIf="!auth.hasCapability('manage_settings')">Pide a un administrador que complete esta configuración.</div>
+      <div class="muted" style="font-size:12px;">Ir a <a routerLink="/cash">Caja</a></div>
+    </div>
   </div>
 
   <div class="card" style="max-width:860px;">
     <div class="card-header">
-      <h2 class="card-title">Flujo de preparación</h2>
+      <h2 class="card-title">Preparar para vender</h2>
       <span class="muted" style="font-size:12px;">Paso {{step}} de 4</span>
     </div>
     <div class="card-body">
@@ -48,37 +57,67 @@ import { OperationalContextService } from '../services/operational-context.servi
       </div>
 
       <div *ngIf="step===1">
-        <p class="muted">Selecciona la sucursal donde vas a operar.</p>
+        <p class="muted">Elige la sucursal.</p>
         <div *ngIf="loading" class="muted">Cargando sucursales...</div>
         <div style="display:grid;gap:8px;">
-          <button class="btn" *ngFor="let b of branches" (click)="selectBranch(b)" [disabled]="loading" style="justify-content:flex-start;">{{b.name}}</button>
+          <button class="btn" *ngFor="let b of branches" (click)="selectBranch(b)" [disabled]="loading" style="justify-content:flex-start;">{{b.name}} <span class="muted" style="margin-left:auto;font-size:11px;">{{b.code}}</span></button>
         </div>
-        <p *ngIf="!loading && !branches.length" class="muted">No hay sucursales disponibles para tu usuario.</p>
+        <p *ngIf="!loading && !branches.length && auth.hasCapability('manage_branches')" class="muted">No hay sucursales.</p>
+        <p *ngIf="!loading && !branches.length && !auth.hasCapability('manage_branches')" class="muted">No hay sucursales configuradas. Contacta a un administrador.</p>
+        <div style="margin-top:14px;" *ngIf="auth.hasCapability('manage_branches')">
+          <button class="btn btn-ghost btn-sm" (click)="showNewBranch=!showNewBranch">{{showNewBranch ? 'Cancelar' : '+ Nueva sucursal'}}</button>
+        </div>
+        <div *ngIf="showNewBranch && auth.hasCapability('manage_branches')" class="card" style="margin-top:10px;background:var(--surface-alt);">
+          <div class="card-body" style="padding:14px;">
+            <div class="grid grid-2 gap-12">
+              <div class="field" style="margin:0;"><label class="label">Código</label><input class="input" [(ngModel)]="newBranch.code" placeholder="Ej: MAIN"></div>
+              <div class="field" style="margin:0;"><label class="label">Nombre</label><input class="input" [(ngModel)]="newBranch.name" placeholder="Ej: Sucursal Principal"></div>
+            </div>
+            <div style="margin-top:12px;"><button class="btn btn-primary" (click)="createBranch()" [disabled]="loading">{{loading?'Guardando...':'Crear sucursal'}}</button></div>
+          </div>
+        </div>
       </div>
 
       <div *ngIf="step===2">
-        <p class="muted">Selecciona la terminal para la sucursal <strong>{{branchName}}</strong>.</p>
+        <p class="muted">Elige la terminal de <strong>{{branchName}}</strong>.</p>
         <div *ngIf="loading" class="muted">Cargando terminales...</div>
         <div style="display:grid;gap:8px;">
-          <button class="btn" *ngFor="let t of terminals" (click)="selectTerminal(t)" [disabled]="loading" style="justify-content:flex-start;">{{t.name}}</button>
+          <button class="btn" *ngFor="let t of terminals" (click)="selectTerminal(t)" [disabled]="loading" style="justify-content:flex-start;">{{t.name}} <span class="muted" style="margin-left:auto;font-size:11px;">{{t.code}}</span></button>
         </div>
-        <p *ngIf="!loading && !terminals.length" class="muted">No hay terminales disponibles. Puedes crear una predeterminada.</p>
-        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+        <p *ngIf="!loading && !terminals.length && auth.hasCapability('manage_terminals')" class="muted">No hay terminales.</p>
+        <p *ngIf="!loading && !terminals.length && !auth.hasCapability('manage_terminals')" class="muted">No hay terminales configuradas. Contacta a un administrador.</p>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;align-items:center;">
           <button class="btn" (click)="step=1">Atrás</button>
-          <button class="btn btn-primary" *ngIf="!terminals.length" (click)="createDefaultTerminal()" [disabled]="loading">{{loading?'Creando...':'Crear terminal predeterminada'}}</button>
+          <button class="btn btn-ghost btn-sm" *ngIf="auth.hasCapability('manage_terminals')" (click)="showNewTerminal=!showNewTerminal">{{showNewTerminal ? 'Cancelar' : '+ Nueva terminal'}}</button>
+        </div>
+        <div *ngIf="showNewTerminal && auth.hasCapability('manage_terminals')" class="card" style="margin-top:10px;background:var(--surface-alt);">
+          <div class="card-body" style="padding:14px;">
+            <div class="grid grid-2 gap-12">
+              <div class="field" style="margin:0;"><label class="label">Código</label><input class="input" [(ngModel)]="newTerminal.code" placeholder="T1"></div>
+              <div class="field" style="margin:0;"><label class="label">Nombre</label><input class="input" [(ngModel)]="newTerminal.name" placeholder="Terminal 1"></div>
+            </div>
+            <div style="margin-top:12px;"><button class="btn btn-primary" (click)="createTerminal()" [disabled]="loading">{{loading?'Guardando...':'Crear terminal'}}</button></div>
+          </div>
         </div>
       </div>
 
       <div *ngIf="step===3">
-        <p class="muted">Selecciona la caja para <strong>{{terminalName}}</strong>.</p>
+        <p class="muted">Elige la caja de <strong>{{terminalName}}</strong>.</p>
         <div *ngIf="loading" class="muted">Cargando cajas...</div>
         <div style="display:grid;gap:8px;">
           <button class="btn" *ngFor="let r of registers" (click)="selectRegister(r)" [disabled]="loading" style="justify-content:flex-start;">{{r.name}}</button>
         </div>
-        <p *ngIf="!loading && !registers.length" class="muted">No hay cajas disponibles. Puedes crear una predeterminada.</p>
-        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+        <p *ngIf="!loading && !registers.length && auth.hasCapability('manage_cash_registers')" class="muted">No hay cajas.</p>
+        <p *ngIf="!loading && !registers.length && !auth.hasCapability('manage_cash_registers')" class="muted">No hay cajas registradoras configuradas. Contacta a un administrador.</p>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;align-items:center;">
           <button class="btn" (click)="step=2">Atrás</button>
-          <button class="btn btn-primary" *ngIf="!registers.length" (click)="createDefaultRegister()" [disabled]="loading">{{loading?'Creando...':'Crear caja predeterminada'}}</button>
+          <button class="btn btn-ghost btn-sm" *ngIf="auth.hasCapability('manage_cash_registers')" (click)="showNewRegister=!showNewRegister">{{showNewRegister ? 'Cancelar' : '+ Nueva caja'}}</button>
+        </div>
+        <div *ngIf="showNewRegister && auth.hasCapability('manage_cash_registers')" class="card" style="margin-top:10px;background:var(--surface-alt);">
+          <div class="card-body" style="padding:14px;">
+            <div class="field" style="margin:0;max-width:320px;"><label class="label">Nombre de caja</label><input class="input" [(ngModel)]="newRegister.name" placeholder="Caja 1"></div>
+            <div style="margin-top:12px;"><button class="btn btn-primary" (click)="createRegister()" [disabled]="loading">{{loading?'Guardando...':'Crear caja'}}</button></div>
+          </div>
         </div>
       </div>
 
@@ -118,6 +157,11 @@ export class SetupPage implements OnInit {
   branches:any[]=[]; terminals:any[]=[]; registers:any[]=[];
   branchName=''; terminalName=''; registerName='';
   openingAmount = 0; existingSession:any = null;
+  // inline quick-create
+  newBranch = { code:'', name:'' };
+  newTerminal = { code:'T1', name:'Terminal 1' };
+  newRegister = { name:'Caja 1' };
+  showNewBranch=false; showNewTerminal=false; showNewRegister=false;
 
   ngOnInit() {
     // If a full context exists (e.g. network validation failure), don't destroy it automatically.
@@ -242,6 +286,35 @@ export class SetupPage implements OnInit {
   }
 
   goToPos() { this.router.navigateByUrl('/pos'); }
+
+  createBranch() {
+    const companyId=this.auth.companyId(); if(!companyId) return;
+    if(!this.newBranch.code.trim() || !this.newBranch.name.trim()) { this.error='Código y nombre de sucursal son obligatorios.'; return; }
+    this.loading=true; this.error='';
+    this.http.post<any>(`${this.apiBase}/branches/`, {company:companyId, code:this.newBranch.code.trim(), name:this.newBranch.name.trim()}, this.h()).subscribe({
+      next:(b)=>{ this.loading=false; this.notice='Sucursal creada.'; this.showNewBranch=false; this.newBranch={code:'',name:''}; this.branches=[...this.branches,b]; this.selectBranch(b); },
+      error:(e)=>{ this.loading=false; this.error=this.fmtErr(e); }
+    });
+  }
+  createTerminal() {
+    const companyId=this.auth.companyId(); const branchId=this.auth.branchId(); if(!companyId||!branchId) return;
+    if(!this.newTerminal.code.trim() || !this.newTerminal.name.trim()) { this.error='Código y nombre de terminal son obligatorios.'; return; }
+    this.loading=true; this.error='';
+    this.http.post<any>(`${this.apiBase}/terminals/`, {company:companyId, branch:branchId, code:this.newTerminal.code.trim(), name:this.newTerminal.name.trim()}, this.h()).subscribe({
+      next:(tt)=>{ this.loading=false; this.notice='Terminal creada.'; this.showNewTerminal=false; this.terminals=[...this.terminals,tt]; this.selectTerminal(tt); },
+      error:(e)=>{ this.loading=false; this.error=this.fmtErr(e); }
+    });
+  }
+  createRegister() {
+    const companyId=this.auth.companyId(); const branchId=this.auth.branchId(); const terminal=this.auth.terminalId();
+    if(!companyId||!branchId||!terminal) return;
+    if(!this.newRegister.name.trim()) { this.error='Nombre de caja es obligatorio.'; return; }
+    this.loading=true; this.error='';
+    this.http.post<any>(`${this.apiBase}/cash-registers/`, {company:companyId, branch:branchId, terminal, name:this.newRegister.name.trim()}, this.h()).subscribe({
+      next:(r)=>{ this.loading=false; this.notice='Caja registrada.'; this.showNewRegister=false; this.registers=[...this.registers,r]; this.selectRegister(r); },
+      error:(e)=>{ this.loading=false; this.error=this.fmtErr(e); }
+    });
+  }
 
   private fmtErr(e:any): string {
     if (e?.status === 401) { this.auth.logout(); this.router.navigateByUrl('/login'); return 'Sesión expirada.'; }

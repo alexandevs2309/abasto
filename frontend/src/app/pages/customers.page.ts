@@ -17,6 +17,7 @@ type Customer = { id:string; name:string; phone:string; address:string; credit_l
         <div>
           <p class="eyebrow">Comercial</p>
           <h1 class="page-title" style="margin:0;">Clientes / Fiado</h1>
+          <p class="page-sub" style="margin-top:6px;">Gestiona clientes y su balance de fiado/crédito. El crédito se origina en ventas (POS).</p>
           <p class="muted">Cuentas por cobrar y abonos.</p>
         </div>
         <div class="cluster">

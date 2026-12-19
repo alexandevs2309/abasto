@@ -4,6 +4,22 @@
 - Base: auditoría funcional/visual/arquitectura + matriz de brechas
 - Regla: orden por dependencias y valor comercial real (no microfases artificiales).
 
+## Actualización 2026-12-18 (Misión P1)
+- **P1 Compras/Proveedores (base):** PASS PARCIAL implementado. Proveedores, órdenes de compra (draft/confirm/cancel), recepciones parciales/totales con integración a `InventoryMovement` + actualización stock/costo (último costo), RBAC, auditoría/outbox.
+- **Frontend:** `/suppliers` y `/purchases` operativos (build PASS). Sin certificación visual automatizada.
+- **Pendiente P1/P2:** CxP completa, edición líneas OC, costo promedio/valoración formal, capturas E2E visuales, responsive/dark audit formal.
+
+## Actualización 2026-12-18 (Misión P0-B.3)
+- **P0-B cierre técnico:** PASS PARCIAL. Worker Rust hace ciclo `pull->push->ack` con backoff, persistencia local atómica de estado/cursor, keyring sin fallback plaintext, Angular integrado a Tauri.
+- **Evidencia:** SQLite 87 passed/11 skipped; PostgreSQL aislado 98 passed/0 failed/0 skipped; frontend build PASS; `cargo check` PASS; `cargo test` 2 passed.
+- **Pendiente antes de declarar sync certificada total:** prueba PG commit-order cursor, cert keyring/E2E desktop real, rotación credenciales, config remota multi-entorno.
+- **Decisión:** detener inversión en infraestructura salvo bug crítico; siguiente bloque funcional: **P1 Compras/Proveedores/Recepción**.
+
+## Actualización 2026-03-13 (Misión P0-B.1)
+- **Hardening sync base:** PASS PARCIAL. Cursor pull compuesto (created_at|id, base64url) para determinismo ante timestamps iguales; device token hash (entregado una vez) + enforcement en push/pull/ack/status; status con blocked/last_error; Angular polling automático con backoff/online-offline/reintento manual.
+- **Evidencia:** SQLite 87 passed, 11 skipped. PostgreSQL 16 temporal aislado 98 passed, 0 failed, 0 skipped. Frontend build PASS.
+- **Pendiente:** worker Tauri/Rust dedicado, secure storage token dispositivo, cursor monotónico por secuencia de commit, aplicación dominio inbox, rate limiting sync.
+
 ## Actualización 2026-03-13 (Misión P0-B)
 - **P0-B implementación base:** PASS PARCIAL. Device registry, outbox/inbox extendidos (device/schema/hash), push/pull/ack/status API, validación de revocación y conflicto payload, UI estado sync en dashboard. Falta: worker automático, aplicación dominio remota, cursor monotónico.
 

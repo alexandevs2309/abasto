@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../services/auth.service';
 
 @Component({
@@ -30,12 +31,32 @@ import { AuthService } from '../services/auth.service';
           <label class="label" for="password">Contraseña</label>
           <input class="input" id="password" [(ngModel)]="password" name="password" type="password" required autocomplete="current-password" placeholder="Ingresa tu contraseña">
         </div>
+        <label style="display:flex;gap:8px;align-items:center;margin:6px 0 14px;font-size:13px;color:var(--text-muted);">
+          <input type="checkbox" [(ngModel)]="remember" name="remember"> Recordar usuario
+        </label>
+
+        <div *ngIf="mode==='register'" style="margin-top:6px;padding-top:10px;border-top:1px solid var(--line);">
+          <div class="field"><label class="label">Nombre de tu negocio</label><input class="input" [(ngModel)]="companyName" name="companyName" placeholder="Ej: Colmado La Esquina"></div>
+          <div class="field"><label class="label">Tipo de negocio</label>
+            <select class="input" [(ngModel)]="businessType" name="businessType">
+              <option value="colmado">Colmado</option>
+              <option value="minimarket">Minimarket</option>
+              <option value="supermarket">Supermercado</option>
+            </select>
+          </div>
+        </div>
 
         <div *ngIf="error" class="alert alert-error">{{error}}</div>
 
         <button class="btn btn-primary btn-block" type="submit" [disabled]="loading || !username || !password" style="min-height:44px;">
-          {{loading ? 'Verificando acceso...' : 'Iniciar sesión'}}
+          {{loading ? 'Verificando acceso...' : (mode==='login' ? 'Iniciar sesión' : 'Crear cuenta y negocio')}}
         </button>
+
+        <div style="margin-top:14px;text-align:center;font-size:13px;">
+          <a href="#" (click)="toggleMode($event)" style="color:var(--primary);font-weight:700;text-decoration:none;">
+            {{mode==='login' ? '¿Primera vez? Crear cuenta' : 'Ya tengo cuenta'}}
+          </a>
+        </div>
 
         <p class="muted" style="margin:16px 0 0;font-size:12px;line-height:1.6;">Acceso autorizado. La actividad puede quedar registrada para auditoría.</p>
       </form>
@@ -63,20 +84,48 @@ import { AuthService } from '../services/auth.service';
 export class LoginPage {
   private auth = inject(AuthService);
   private router = inject(Router);
-  username = '';
+  private http = inject(HttpClient);
+  username = localStorage.getItem('colmado_remember_user') || '';
   password = '';
+  remember = !!localStorage.getItem('colmado_remember_user');
   error = '';
   loading = false;
+  mode: 'login' | 'register' = 'login';
+  companyName = '';
+  businessType = 'colmado';
 
   constructor() {
-    if (this.auth.isAuthenticated) this.router.navigateByUrl(this.auth.hasOperationalContext ? '/pos' : '/setup');
+    if (this.auth.isAuthenticated) this.router.navigateByUrl(this.auth.landingRoute());
   }
+
+  toggleMode(e: Event) { e.preventDefault(); this.mode = this.mode === 'login' ? 'register' : 'login'; this.error=''; }
 
   submit() {
     this.error = '';
+    if (this.mode === 'register' && !this.companyName.trim()) { this.error = 'Escribe el nombre de tu negocio.'; return; }
     this.loading = true;
+    if (this.remember) localStorage.setItem('colmado_remember_user', this.username);
+    else localStorage.removeItem('colmado_remember_user');
+    if (this.mode === 'register') {
+      this.http.post<any>(`${this.auth.apiBase}/auth/register/`, {
+        username: this.username, password: this.password, company_name: this.companyName.trim(), business_type: this.businessType
+      }).subscribe({
+        next: (r) => {
+          localStorage.setItem('colmado_token', r.token);
+          this.auth.token.set(r.token);
+          this.auth.me.set({ user: r.user, memberships: r.memberships || [], capabilities: r.capabilities || [] });
+          this.auth.capabilities.set(r.capabilities || []);
+          const m = (r.memberships||[])[0];
+          if (m) this.auth.selectCompany(m.company_id, m.branch_id || '');
+          this.loading = false;
+          this.router.navigateByUrl('/setup');
+        },
+        error: (e) => { this.loading = false; this.error = e?.error?.detail || 'No se pudo crear la cuenta.'; }
+      });
+      return;
+    }
     this.auth.login(this.username, this.password).subscribe({
-      next: () => { this.loading = false; this.router.navigateByUrl(this.auth.hasOperationalContext ? '/pos' : '/setup'); },
+      next: () => { this.loading = false; this.router.navigateByUrl(this.auth.landingRoute()); },
       error: (e) => {
         this.loading = false;
         const msg = e?.error?.non_field_errors?.[0] || e?.error?.detail;

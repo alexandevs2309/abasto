@@ -67,6 +67,33 @@ Notas: no se accedió a demos privadas, cuentas, ni paneles internos. Las capaci
 - Tauri: `cargo check` **PASS** (esqueleto compilable).
 - PG concurrencia: **NO CERTIFICADA en auditoría previa** (bloqueo auth entorno local). **CERTIFICADA en Misión P0** (ver sección 8).
 
+## 13. Actualización Misión P1 (2026-12-18)
+- Backend: app `purchases` (suppliers/purchase orders/goods receipts) + API + RBAC + integración InventoryMovement.
+- Pruebas: `tests/test_purchases.py` 2 passed; SQLite 89 passed/11 skipped; PG aislado 100 passed/0 failed/0 skipped.
+- Frontend: páginas `/suppliers` y `/purchases`, build PASS.
+- Sin evidencia visual automatizada de capturas en esta ejecución.
+
+## 12. Actualización Misión P0-B.3 (2026-12-18)
+- Rust: ciclo pull->push->ack implementado, persistencia local atómica `sync_state.json`, `cargo test` 2 passed, `cargo check` PASS.
+- Backend: SQLite 87 passed / 11 skipped; PostgreSQL aislado 98 passed / 0 failed / 0 skipped.
+- Frontend: build PASS.
+- Pendiente: cert keyring OS real, E2E desktop/reinicio real, cursor commit-order PG, rotación credenciales.
+
+## 11. Actualización Misión P0-B.2 (2026-12-18)
+- Rust/Tauri: `cargo check` PASS. Se agregó coordinador nativo sync (`sync.rs`) + comandos/evento `sync://state` + keyring para token de dispositivo.
+- Angular: integrado con Tauri (sin motor paralelo en desktop); web en modo degradado explícito.
+- Backend suites: SQLite 87 passed, 11 skipped; PostgreSQL aislado 98 passed, 0 failed, 0 skipped.
+- Frontend build: PASS.
+- Pendiente: pruebas Rust/E2E, certificar keyring por OS, cursor commit-order, push remoto completo.
+
+## 10. Actualización Misión P0-B.1 (2026-03-13)
+- SQLite final: **87 passed, 11 skipped**.
+- PostgreSQL temporal aislado (`scripts/test_postgres_temp.sh`): **98 passed, 0 failed, 0 skipped** (35.08s, resumen visible).
+- Frontend build: PASS.
+- Cambios: cursor pull compuesto `created_at|id` (base64url), device token hash + `X-Device-Token`, status con `blocked/last_error`, Angular sync polling automático con backoff.
+- Migración aditiva: `sync/0003_device_revoked_at_device_token_hash_and_more.py`.
+- No validado: worker Tauri/Rust, E2E Playwright, secure storage de token en desktop.
+
 ## 9. Actualización Misión P0-B (2026-03-13)
 - SQLite final: **86 passed, 11 skipped**.
 - PG aislado (scripts/test_postgres_temp.sh): ejecución completa con **EXIT 0**.

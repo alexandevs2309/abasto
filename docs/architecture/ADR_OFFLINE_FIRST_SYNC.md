@@ -155,6 +155,11 @@ Reglas:
 - Aislamiento multiempresa (device A no empuja a company B).
 - Replay de ventas/void/returns/cash movements.
 
+## 16. Estado de implementación (2026-03-13)
+- **Implementado:** Device registry con token hash (una vez), outbox/inbox extendidos, push/pull/ack/status API, idempotencia por (company,idempotency_key), validación revocación device, cursor pull compuesto `created_at|id` base64url, UI Angular con polling automático/backoff.
+- **Parcial:** autenticación dispositivo (hash token, sin secure storage cliente/rotación), recuperación (reintento idempotente, sin worker Rust), cursor (determinista por timestamp+id, no secuencia commit global).
+- **Pendiente:** worker Tauri/Rust, transporte remoto real, inbox apply de dominio, conflictos de negocio, rate limiting, rotación/expiración credencial dispositivo.
+
 ## 15. Criterios de aceptación (futura implementación)
 - Cero duplicados de venta/pago/movimiento en pruebas de reintento.
 - Push idempotente con ACK por evento.

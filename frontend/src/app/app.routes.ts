@@ -20,6 +20,10 @@ import { CashRegistersPage } from './pages/cash-registers.page';
 import { CategoriesPage } from './pages/categories.page';
 import { AuditPage } from './pages/audit.page';
 import { ProfilePage } from './pages/profile.page';
+import { SuppliersPage } from './pages/suppliers.page';
+import { PurchasesPage } from './pages/purchases.page';
+import { PayablesPage } from './pages/payables.page';
+import { ExpensesPage } from './pages/expenses.page';
 import { ShellPage } from './pages/shell.page';
 
 export const routes: Routes = [
@@ -38,7 +42,11 @@ export const routes: Routes = [
       { path: 'sales/:id/ticket', component: SalesTicketPage },
       { path: 'cash', component: CashPage, canActivate: [capabilityGuard('view_cash')] },
       { path: 'users', component: UsersPage, canActivate: [capabilityGuard('manage_users')] },
-      { path: 'customers', component: CustomersPage, canActivate: [capabilityGuard('view_sales')] },
+      { path: 'customers', component: CustomersPage, canActivate: [capabilityGuard('view_customers')] },
+      { path: 'suppliers', component: SuppliersPage, canActivate: [capabilityGuard('view_purchases')] },
+      { path: 'purchases', component: PurchasesPage, canActivate: [capabilityGuard('view_purchases')] },
+      { path: 'payables', component: PayablesPage, canActivate: [capabilityGuard('view_purchases')] },
+      { path: 'expenses', component: ExpensesPage, canActivate: [capabilityGuard('view_expenses')] },
       { path: 'reports', component: ReportsPage, canActivate: [capabilityGuard('view_reports')] },
       { path: 'branches', component: BranchesPage, canActivate: [capabilityGuard('manage_branches')] },
       { path: 'terminals', component: TerminalsPage, canActivate: [capabilityGuard('manage_terminals')] },
@@ -46,8 +54,8 @@ export const routes: Routes = [
       { path: 'categories', component: CategoriesPage, canActivate: [capabilityGuard('manage_products')] },
       { path: 'audit', component: AuditPage, canActivate: [capabilityGuard('view_audit')] },
       { path: 'profile', component: ProfilePage },
-      { path: '', pathMatch: 'full', redirectTo: 'setup' },
+      { path: '', pathMatch: 'full', redirectTo: 'reports' },
     ],
   },
-  { path: '**', redirectTo: 'setup' },
+  { path: '**', redirectTo: 'reports' },
 ];

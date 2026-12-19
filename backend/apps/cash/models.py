@@ -51,6 +51,7 @@ class CashSession(UUIDModel, TimeStampedModel):
     opened_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     note = models.TextField(blank=True)
+    count_breakdown = models.JSONField(null=True, blank=True, default=dict)
 
     class Meta:
         indexes = [models.Index(fields=['company', 'branch', 'status']), models.Index(fields=['cash_register', 'status'])]

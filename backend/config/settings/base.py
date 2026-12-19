@@ -30,6 +30,8 @@ INSTALLED_APPS = [
     "apps.inventory",
     "apps.sales",
     "apps.customers",
+    "apps.purchases",
+    "apps.expenses",
 ]
 
 AUTH_USER_MODEL = "identity.User"
@@ -82,6 +84,11 @@ _default_origins = [
 ]
 CORS_ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("CORS_ALLOWED_ORIGINS", ",".join(_default_origins)).split(",") if o.strip()]
 CORS_ALLOW_CREDENTIALS = True
+from corsheaders.defaults import default_headers
+CORS_ALLOW_HEADERS = list(default_headers) + [
+    "x-company-id",
+    "x-branch-id",
+]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", ",".join(_default_origins)).split(",") if o.strip()]
 
 ROOT_URLCONF = "config.urls"

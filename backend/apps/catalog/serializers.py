@@ -22,6 +22,17 @@ class ProductSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at', 'stock_qty']
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        req = self.context.get('request')
+        user = getattr(req, 'user', None)
+        company_id = getattr(instance, 'company_id', None)
+        if user and company_id and not getattr(user, 'is_superuser', False):
+            from apps.core.permissions import user_has_capability
+            if not user_has_capability(user, company_id, 'view_costs'):
+                data['cost'] = None
+        return data
+
     def validate_image(self, value):
         if not value:
             return value
