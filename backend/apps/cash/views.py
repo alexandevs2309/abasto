@@ -44,6 +44,12 @@ class TerminalViewSet(viewsets.ModelViewSet):
             ids = [company_id]
         return qs.filter(company_id__in=ids)
 
+    def create(self, request, *args, **kwargs):
+        company_id = request.data.get('company') or _requested_company_id(request)
+        if company_id and not request.user.is_superuser:
+            require_capability(request.user, company_id, 'manage_terminals')
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         company = serializer.validated_data['company']
         branch = serializer.validated_data['branch']
@@ -74,6 +80,12 @@ class CashRegisterViewSet(viewsets.ModelViewSet):
         if company_id and str(company_id) in [str(x) for x in ids]:
             ids = [company_id]
         return qs.filter(company_id__in=ids)
+
+    def create(self, request, *args, **kwargs):
+        company_id = request.data.get('company') or _requested_company_id(request)
+        if company_id and not request.user.is_superuser:
+            require_capability(request.user, company_id, 'manage_cash_registers')
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         company = serializer.validated_data['company']

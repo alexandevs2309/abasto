@@ -30,7 +30,7 @@ type Movement = { id:string; created_at:string; product_sku?:string; product_nam
   <div *ngIf="error" class="alert alert-error">{{error}}</div>
 
   <!-- Sync compact status (colapsable, técnico) -->
-  <div class="card" style="margin-bottom:18px;">
+  <div class="card" style="margin-bottom:18px;" *ngIf="auth.businessType()!=='colmado'">
     <div class="card-body" style="padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <span class="badge" [class.badge-success]="sync.workerState()==='IDLE'" [class.badge-warn]="sync.workerState()==='RETRY_WAIT' || sync.workerState()==='CHECKING'" [class.badge-danger]="sync.workerState()==='ERROR' || sync.workerState()==='AUTH_REQUIRED'">{{sync.workerState()}}</span>
@@ -131,7 +131,7 @@ type Movement = { id:string; created_at:string; product_sku?:string; product_nam
         <div class="card-footer muted" style="font-size:12px;">Montos mostrados corresponden a la página cargada.</div>
       </div>
 
-      <div class="card">
+      <div class="card" *ngIf="auth.businessType()!=='colmado'">
         <div class="card-header">
           <div>
             <h2 class="card-title">Movimiento de inventario reciente</h2>
@@ -199,15 +199,7 @@ type Movement = { id:string; created_at:string; product_sku?:string; product_nam
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header"><div><h2 class="card-title">Accesos rápidos</h2><p class="card-subtitle">Tareas frecuentes.</p></div></div>
-        <div class="card-body" style="display:grid;gap:8px;">
-          <a class="btn btn-secondary" routerLink="/pos" style="justify-content:flex-start;">Punto de venta</a>
-          <a class="btn btn-secondary" routerLink="/catalog" style="justify-content:flex-start;">Productos</a>
-          <a class="btn btn-secondary" routerLink="/purchases" style="justify-content:flex-start;">Compras</a>
-          <a class="btn btn-secondary" routerLink="/customers" style="justify-content:flex-start;">Clientes / fiado</a>
-        </div>
-      </div>
+
     </div>
   </div>
   `,

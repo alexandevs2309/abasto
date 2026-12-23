@@ -23,9 +23,10 @@ type CashSession = {
     <div>
       <p class="eyebrow">Operación</p>
       <h1 class="page-title">Caja / Turno</h1>
-      <p class="page-sub">Abre tu caja, registra movimientos y ciérrala al final del turno.</p>
+      <p class="page-sub">{{ isColmado() ? 'Abre tu turno, registra entradas/salidas y cierra al final del día.' : 'Abre tu caja, registra movimientos y ciérrala al final del turno.' }}</p>
     </div>
     <div class="cluster">
+      <a class="btn btn-primary" *ngIf="openCount()>0" routerLink="/pos">Ir a vender</a>
       <button class="btn btn-primary" *ngIf="!openCount() && !showOpenPanel" (click)="openOpenPanel()">Abrir caja</button>
       <button class="btn btn-secondary" (click)="loadSessions()">Actualizar</button>
     </div>
@@ -44,7 +45,10 @@ type CashSession = {
         <span><span class="muted">Contado:</span> <strong>RD$ {{(+lastCloseResult.counted_amount)|number:'1.2-2'}}</strong></span>
         <span><span class="muted">Diferencia:</span> <strong [style.color]="(+lastCloseResult.difference_amount)===0 ? 'var(--success)' : 'var(--danger)'">RD$ {{(+lastCloseResult.difference_amount)|number:'1.2-2'}}</strong></span>
       </div>
-      <button class="btn btn-ghost btn-sm" (click)="lastCloseResult=null">Ocultar</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-secondary btn-sm" (click)="printCloseReceipt()">Imprimir cierre</button>
+        <button class="btn btn-ghost btn-sm" (click)="lastCloseResult=null">Ocultar</button>
+      </div>
     </div>
   </div>
 
@@ -74,7 +78,7 @@ type CashSession = {
           <div *ngIf="openNotice" class="alert alert-success">{{openNotice}}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <button class="btn btn-primary" (click)="openCashSession()" [disabled]="openingCash">{{openingCash ? 'Abriendo...' : 'Abrir caja'}}</button>
-            <a class="btn btn-ghost" routerLink="/setup">Cambiar caja</a>
+            <a class="btn btn-ghost" routerLink="/setup">{{ isColmado() ? 'Configuración' : 'Cambiar caja' }}</a>
             <span class="muted" style="font-size:12px;">Este monto será tu fondo inicial.</span>
           </div>
         </ng-container>
@@ -86,12 +90,12 @@ type CashSession = {
     <div class="kpi-card" [class.kpi-success]="openCount()>0" [class.kpi-danger]="openCount()===0">
       <div class="kpi-label">Estado de caja</div>
       <div class="kpi-value" style="font-size:26px;">{{openCount()>0 ? 'Abierta' : 'Sin sesión abierta'}}</div>
-      <div class="kpi-meta">{{openCount()}} sesión(es) abierta(s) en la lista cargada</div>
+      <div class="kpi-meta">{{openCount()>0 ? 'Listo para vender' : 'Abre la caja para empezar a vender'}}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Caja activa</div>
-      <div class="kpi-value" style="font-size:18px;font-family:var(--mono);">{{activeContextId() ? (activeContextId() | slice:0:12) + '…' : '—'}}</div>
-      <div class="kpi-meta">{{activeContextId() ? 'Lista para vender' : 'Abre una caja para empezar'}}</div>
+      <div class="kpi-label">Caja abierta ahora</div>
+      <div class="kpi-value" style="font-size:22px;">{{openCount()>0 ? 'Sí' : 'No'}}</div>
+      <div class="kpi-meta">{{openCount()>0 ? 'Ya puedes vender' : 'Abre una caja para empezar'}}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Cierres</div>
@@ -109,7 +113,7 @@ type CashSession = {
     <div class="card cash-sessions-card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Cajas</h2>
+          <h2 class="card-title">Historial de caja</h2>
           <p class="card-subtitle">Selecciona una caja para ver su detalle.</p>
         </div>
         <div class="cluster">
@@ -119,7 +123,7 @@ type CashSession = {
             <option value="CLOSED">Cerradas</option>
           </select>
           <label style="font-size:12px;color:var(--text-muted);display:flex;gap:6px;align-items:center;">
-            <input type="checkbox" [(ngModel)]="showAllRegisters" (ngModelChange)="loadSessions()"> Ver todas las cajas
+            <input type="checkbox" [(ngModel)]="showAllRegisters" (ngModelChange)="loadSessions()"> Ver todas
           </label>
           <span class="badge badge-muted">{{filtered.length}}</span>
         </div>
@@ -143,8 +147,8 @@ type CashSession = {
             <tr *ngIf="filtered.length===0">
               <td [attr.colspan]="profile.cashMode==='simple' ? 5 : 6">
                 <div class="empty-state" style="padding:34px 18px;">
-                  <div class="empty-title">No hay sesiones de caja</div>
-                  <p class="empty-text">Para vender necesitas abrir una caja.</p>
+                  <div class="empty-title">No hay cajas abiertas todavía</div>
+                  <p class="empty-text">Abre una caja para empezar a vender.</p>
                   <button class="btn btn-primary btn-sm" (click)="openOpenPanel()" style="margin-top:12px;">Abrir caja</button>
                 </div>
               </td>
@@ -158,14 +162,14 @@ type CashSession = {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Detalle</h2>
+            <h2 class="card-title">Detalle de caja</h2>
             <p class="card-subtitle">{{selected ? (selected.status==='OPEN' ? 'Caja abierta. Puedes registrar movimientos o cerrarla.' : 'Caja cerrada.') : 'Selecciona una caja de la lista.'}}</p>
           </div>
           <span *ngIf="selected" class="badge" [class.badge-success]="selected.status==='OPEN'" [class.badge-muted]="selected.status!=='OPEN'">{{selected.status==='OPEN'?'Abierta':'Cerrada'}}</span>
         </div>
         <div class="card-body" *ngIf="!selected">
           <div class="empty-state" style="padding:24px 8px;">
-            <div class="empty-title">Ninguna caja seleccionada</div>
+            <div class="empty-title">Selecciona una caja</div>
             <p class="empty-text">Elige una caja para ver sus movimientos y cierre.</p>
           </div>
         </div>
@@ -296,7 +300,7 @@ type CashSession = {
               <div class="modal-body">
                 <p class="muted" style="margin:0 0 14px;font-size:14px;">Revisa antes de cerrar.</p>
                 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:14px;">
-                  <div><span class="muted">Esperado en caja:</span> <strong>RD$ {{(+selected!.expected_amount) | number:'1.2-2'}}</strong></div>
+                  <div><span class="muted">Esperado en caja:</span> <strong>RD$ {{expectedForSelected() | number:'1.2-2'}}</strong></div>
                   <div><span class="muted">Tú contaste:</span> <strong>RD$ {{(useDenominations ? denomTotal() : (+countedAmount||0)) | number:'1.2-2'}}</strong></div>
                   <div><span class="muted">Diferencia:</span> <strong [style.color]="closeDiff()===0 ? 'var(--success)' : 'var(--danger)'">RD$ {{closeDiff() | number:'1.2-2'}}</strong></div>
                   <div><span class="muted">Resultado:</span> <strong [style.color]="closeDiff()===0 ? 'var(--success)' : 'var(--danger)'">{{closeDiff()===0 ? 'Cuadra' : (closeDiff() > 0 ? 'Sobra dinero' : 'Falta dinero')}}</strong></div>
@@ -334,6 +338,8 @@ export class CashPage implements OnInit {
   private route = inject(ActivatedRoute);
   apiBase = this.auth.apiBase;
   profile = getBusinessProfile(this.auth.businessType());
+  isColmado() { return this.auth.businessType() === 'colmado'; }
+  openOpenPanel() { this.showOpenPanel = true; this.openError=''; this.openNotice=''; }
 
   sessions: CashSession[] = [];
   filtered: CashSession[] = [];
@@ -460,9 +466,38 @@ export class CashPage implements OnInit {
   selectSession(id: string) {
     this.closeError = ''; this.closeNotice = '';
     this.http.get<CashSession>(`${this.apiBase}/cash-sessions/${id}/`, this.h()).subscribe({
-      next: (s) => { this.selected = s; this.countedAmount = s.counted_amount ?? ''; this.useDenominations=false; this.denominations.forEach(d=>d.qty=0); this.loadMovements(id); },
+      next: (s) => { this.selected = s; this.countedAmount = s.counted_amount ?? ''; this.useDenominations=false; this.denominations.forEach(d=>d.qty=0); this.loadMovements(id); this.loadSummary(id); },
       error: (e) => { this.error = this.fmtErr(e); }
     });
+  }
+
+  printCloseReceipt() {
+    const r = this.lastCloseResult;
+    if (!r) return;
+    const company = this.auth.me()?.memberships.find((m:any)=>m.company_id===this.auth.companyId())?.company_name || 'ABASTO';
+    const html = `<!doctype html><html><head><meta charset='utf-8'><title>Cierre de caja</title>
+      <style>body{font-family:ui-monospace,monospace;font-size:12px;padding:10px;width:80mm} .c{text-align:center} .r{display:flex;justify-content:space-between;gap:8px;margin:3px 0} hr{border:none;border-top:1px dashed #999;margin:8px 0} .t{font-weight:800}</style>
+      </head><body>
+      <div class='c t'>${company}</div>
+      <div class='c'>Comprobante de cierre de caja</div>
+      <hr/>
+      <div class='r'><span>Fecha:</span><span>${new Date().toLocaleString()}</span></div>
+      <div class='r'><span>Sesión:</span><span>${r.id || ''}</span></div>
+      <hr/>
+      <div class='r'><span>Esperado:</span><span>RD$ ${Number(r.expected_amount||0).toFixed(2)}</span></div>
+      <div class='r'><span>Contado:</span><span>RD$ ${Number(r.counted_amount||0).toFixed(2)}</span></div>
+      <div class='r t'><span>Diferencia:</span><span>RD$ ${Number(r.difference_amount||0).toFixed(2)}</span></div>
+      <hr/>
+      <div class='c'>${Number(r.difference_amount||0)===0 ? 'Caja cuadrada' : (Number(r.difference_amount||0)>0 ? 'Sobra dinero' : 'Falta dinero')}</div>
+      <script>window.print();</script></body></html>`;
+    const w = window.open('', '_blank', 'width=400,height=600');
+    if (!w) return;
+    w.document.write(html); w.document.close();
+  }
+
+  expectedForSelected(): number {
+    if (this.summary && this.summary.session_id === this.selected?.id) return +this.summary.expected_amount || 0;
+    return +(this.selected?.expected_amount || 0);
   }
 
   loadSummary(sessionId: string) {
@@ -500,7 +535,7 @@ export class CashPage implements OnInit {
   num(v:any){ return Number(v||0); }
   denomTotal() { return this.denominations.reduce((s,d)=> s + (Number(d.value||0) * Number(d.qty||0)), 0); }
   closeDiff() {
-    const expected = Number(this.selected?.expected_amount || 0);
+    const expected = this.expectedForSelected();
     const counted = this.useDenominations ? this.denomTotal() : Number(this.countedAmount || 0);
     return Number((counted - expected).toFixed(2));
   }

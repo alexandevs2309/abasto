@@ -1,0 +1,37 @@
+ABASTO - IDOR/Permisos/Roles hardening (2026-12-22)
+HEAD base: bf22b22 (local changes, no commit)
+
+Cambios aplicados
+- backend/apps/identity/views.py: bloqueo de escalación de rol (solo owner puede asignar/modificar owner), bloqueo auto-cambio de rol y auto-desactivación de membresía.
+- backend/apps/audit/views.py: audit-logs exige capacidad view_audit; no miembros sin capacidad reciben 403.
+- backend/apps/cash/views.py: cash-registers y terminals validan permiso manage_* antes de serializer.create() (hardening orden permiso/validación).
+
+Pruebas ejecutadas
+- tests/test_p0_idor_batch2.py ................ 5 passed
+- tests/test_p0_idor_batch3.py ................ 4 passed (incluye escalación rol bloqueada)
+- tests/test_p0_idor_batch4.py ................ 2 passed
+- tests/test_p0_idor_batch5.py ................ 3 passed
+- tests/test_p0_role_permissions.py ........... 2 passed
+- tests/test_p0_role_permissions_batch2.py .... 1 passed
+- tests/test_p0_role_permissions_batch3.py .... 2 passed (audit log leak corregido)
+- tests/test_p0_role_matrix.py ................ 7 passed
+- Regresión seguridad/roles agrupada .......... 42 passed (antes de batch5/matrix)
+- Regresión completa backend (pytest -q) ...... EN EJECUCIÓN al momento de escribir este archivo
+
+Cobertura añadida (ejemplos)
+- Cross-company: supplier/expense-category/terminal/cash-register patch/delete; goods-receipt detail; supplier-payment void/detail; category/product/customer/branch patch/delete; sale detail/void/return; cash-movement/inventory-movement detail; company patch.
+- Roles: cajero no gestiona memberships/users/branches/terminals/registers/categories/audit; owner/admin sí crean categorías/sucursales; auditor no confirma venta.
+
+Pendiente (no exhaustivo 100%)
+- Cobertura total por cada endpoint/acción restante y nested IDs.
+- Matriz completa por módulo/acción para todos los roles.
+- Validación GUI por rol en Tauri.
+- Revisión global de orden permiso-vs-validación en todos los viewsets.
+
+Hardening adicional
+- backend/apps/catalog/views.py: Category/Product create() exige manage_products antes de serializer.is_valid() cuando company_id viene en request.
+- backend/apps/cash/views.py: Terminal/CashRegister create() exige permiso antes de validación.
+
+Validación
+- pytest full backend: 154 passed, 11 skipped.
+- regresión seguridad/roles (11 archivos): en ejecución al cierre de esta nota.

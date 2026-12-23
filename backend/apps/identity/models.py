@@ -38,6 +38,9 @@ class Membership(UUIDModel, TimeStampedModel):
     )
     role = models.CharField(max_length=32, choices=ROLE_CHOICES)
     is_active = models.BooleanField(default=True)
+    default_cash_register = models.ForeignKey(
+        "cash.CashRegister", on_delete=models.SET_NULL, null=True, blank=True, related_name="default_memberships"
+    )
     # Optional granular overrides: {"allow":[...], "deny":[...]} (MVP)
     capability_overrides = models.JSONField(default=dict, blank=True)
 

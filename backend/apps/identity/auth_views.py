@@ -21,15 +21,25 @@ class LoginThrottle(ScopedRateThrottle):
 
 
 def _memberships_payload(user):
-    qs = Membership.objects.filter(user=user, is_active=True).select_related('company','branch')
-    return [{
-        'company_id': str(m.company_id),
-        'company_name': m.company.name,
-        'company_business_type': m.company.business_type or '',
-        'branch_id': str(m.branch_id) if m.branch_id else None,
-        'branch_name': m.branch.name if m.branch_id else None,
-        'role': m.role,
-    } for m in qs]
+    qs = Membership.objects.filter(user=user, is_active=True).select_related('company','branch','default_cash_register','default_cash_register__terminal','default_cash_register__branch')
+    items = []
+    for m in qs:
+        reg = m.default_cash_register
+        items.append({
+            'membership_id': str(m.id),
+            'company_id': str(m.company_id),
+            'company_name': m.company.name,
+            'company_business_type': m.company.business_type or '',
+            'branch_id': str(m.branch_id) if m.branch_id else None,
+            'branch_name': m.branch.name if m.branch_id else None,
+            'role': m.role,
+            'default_cash_register_id': str(reg.id) if reg else None,
+            'default_cash_register_name': reg.name if reg else None,
+            'default_terminal_id': str(reg.terminal_id) if reg else None,
+            'default_terminal_name': reg.terminal.name if (reg and getattr(reg,'terminal',None)) else None,
+            'default_register_branch_id': str(reg.branch_id) if reg else None,
+        })
+    return items
 
 
 class LoginView(ObtainAuthToken):
@@ -97,13 +107,21 @@ class RegisterView(APIView):
         business_type = (data.get('business_type') or '').strip()
         if not username or not password or not company_name:
             return Response({'detail': 'Usuario, contraseña y nombre del negocio son requeridos.'}, status=status.HTTP_400_BAD_REQUEST)
+        allowed = {c[0] for c in Company.BUSINESS_TYPE_CHOICES}
+        if business_type not in allowed:
+            return Response({'detail': 'Debes seleccionar el tipo de negocio (colmado, minimarket o supermarket).'}, status=status.HTTP_400_BAD_REQUEST)
         if len(password) < 8:
             return Response({'detail': 'La contraseña debe tener al menos 8 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
         if User.objects.filter(username=username).exists():
             return Response({'detail': 'Ese usuario ya existe.'}, status=status.HTTP_400_BAD_REQUEST)
         user = User.objects.create_user(username=username, password=password, email=email)
         company = Company.objects.create(name=company_name, business_type=business_type or '')
-        Membership.objects.create(user=user, company=company, role=Membership.ROLE_OWNER, is_active=True)
+        from apps.tenancy.models import Branch
+        from apps.cash.models import Terminal, CashRegister
+        branch = Branch.objects.create(company=company, code='S1', name='Principal')
+        terminal = Terminal.objects.create(company=company, branch=branch, code='T1', name='Caja Principal')
+        register = CashRegister.objects.create(company=company, branch=branch, terminal=terminal, name='Caja 1')
+        Membership.objects.create(user=user, company=company, role=Membership.ROLE_OWNER, is_active=True, branch=branch, default_cash_register=register)
         Token.objects.filter(user=user).delete()
         token = Token.objects.create(user=user)
         return Response({

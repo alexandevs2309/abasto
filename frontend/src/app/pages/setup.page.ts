@@ -13,8 +13,8 @@ import { OperationalContextService } from '../services/operational-context.servi
   <div class="page-header">
     <div>
       <p class="eyebrow">Configuración</p>
-      <h1 class="page-title">Elegir caja de trabajo</h1>
-      <p class="page-sub">Solo úsalo si necesitas cambiar de sucursal, terminal o caja. Normalmente el sistema ya lo selecciona.</p>
+      <h1 class="page-title">Preparar caja</h1>
+      <p class="page-sub">Solo una vez. Después entrarás directo a vender.</p>
     </div>
   </div>
 
@@ -223,6 +223,7 @@ export class SetupPage implements OnInit {
       next:(r)=>{ this.terminals=(r.results??r).filter((t:any)=>t.branch===branchId); this.loading=false;
         const found = this.terminals.find((t:any)=>t.id===this.auth.terminalId());
         if (found) this.selectTerminal(found);
+        else if (this.terminals.length===1) this.selectTerminal(this.terminals[0]);
       },
       error:(e)=>{ this.error=this.fmtErr(e); this.loading=false; }
     });
@@ -246,13 +247,21 @@ export class SetupPage implements OnInit {
       next:(r)=>{ this.registers=(r.results??r).filter((x:any)=>x.terminal===this.auth.terminalId()); this.loading=false;
         const found = this.registers.find((x:any)=>x.id===this.auth.cashRegisterId());
         if (found) this.selectRegister(found);
+        else if (this.registers.length===1) this.selectRegister(this.registers[0]);
       },
       error:(e)=>{ this.error=this.fmtErr(e); this.loading=false; }
     });
   }
   selectRegister(r:any) {
     this.registerName=r.name; this.auth.setOperationalContext({cashRegisterId:r.id,cashRegisterName:r.name,cashSessionId:''});
+    this.saveDefaultRegister(r.id);
     this.step=4; this.checkOpenSession();
+  }
+
+  saveDefaultRegister(registerId: string) {
+    const m = this.auth.me()?.memberships.find((x:any)=>x.company_id===this.auth.companyId());
+    if (!m?.membership_id) return;
+    this.http.patch(`${this.apiBase}/memberships/${m.membership_id}/`, { default_cash_register: registerId }, this.h()).subscribe({ next: ()=>{}, error: ()=>{} });
   }
   createDefaultRegister() {
     const companyId=this.auth.companyId(); const branchId=this.auth.branchId(); const terminal=this.auth.terminalId();

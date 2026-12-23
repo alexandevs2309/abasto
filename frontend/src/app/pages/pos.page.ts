@@ -45,15 +45,16 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
                 <input #searchInput class="input" style="min-height:52px;font-size:18px;" [(ngModel)]="search" [placeholder]="profile.posSearchPlaceholder" (keyup.enter)="loadProducts()" autofocus>
               </div>
               <button class="btn btn-primary" style="min-height:52px;" (click)="loadProducts()">Buscar</button>
-              <select class="input" style="max-width:220px;min-height:52px;" [(ngModel)]="selectedCategory" (ngModelChange)="applyCategoryFilter()">
-                <option value="">Todas las categorías</option>
-                <option *ngFor="let c of categories" [value]="c">{{c}}</option>
-              </select>
+              <button class="btn btn-secondary" style="min-height:52px;" (click)="clearSearch()" *ngIf="search || selectedCategory">Limpiar</button>
+            </div>
+            <div *ngIf="categories.length" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+              <button type="button" class="pos-cat-chip" [class.active]="!selectedCategory" (click)="pickCategory('')">Todos</button>
+              <button type="button" class="pos-cat-chip" *ngFor="let c of categories" [class.active]="selectedCategory===c" (click)="pickCategory(c)">{{c}}</button>
             </div>
           </div>
         </div>
 
-        <div class="pos-counter-grid">
+        <div class="pos-counter-grid" *ngIf="visibleProducts().length">
           <button type="button" class="pos-big-tile" *ngFor="let p of visibleProducts()" (click)="addToCart(p)">
             <div class="pos-big-tile-icon" *ngIf="!p.image">📦</div>
             <img *ngIf="p.image" [src]="p.image" [alt]="p.name" class="pos-big-tile-img">
@@ -63,9 +64,15 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
             <div class="pos-big-tile-add">AGREGAR</div>
           </button>
         </div>
+        <div *ngIf="!visibleProducts().length" class="empty-state" style="margin-top:14px;">
+          <div class="empty-title">No hay productos para mostrar</div>
+          <p class="empty-text">Crea tu primer producto o limpia el filtro.</p>
+          <a class="btn btn-primary btn-sm" routerLink="/catalog" *ngIf="auth.hasCapability('manage_products')">Crear producto</a>
+        </div>
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
           <button class="btn" (click)="showAllProducts=!showAllProducts">{{showAllProducts ? 'Ver menos' : 'Ver más productos'}}</button>
           <a class="btn btn-secondary" routerLink="/customers">Fiado / Cliente</a>
+          <a class="btn btn-ghost" routerLink="/catalog" *ngIf="auth.hasCapability('manage_products')">+ Producto</a>
         </div>
       </div>
 
@@ -267,16 +274,23 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
           </div>
 
           <div class="field" style="margin-top:12px;" *ngIf="showMorePay || creditPay>0">
-            <label class="label">Cliente (requerido para crédito)</label>
+            <label class="label">Cliente {{(+creditPay>0) ? '(requerido para fiado)' : '(opcional)'}}</label>
             <select class="input" [(ngModel)]="selectedCustomerId">
-              <option value="">Sin cliente</option>
+              <option value="">Consumidor final (sin cliente)</option>
               <option *ngFor="let c of customers" [value]="c.id">{{c.name}}</option>
             </select>
+            <div class="muted" style="font-size:12px;margin-top:6px;" *ngIf="+creditPay>0 && !selectedCustomerId">Selecciona un cliente para poder vender fiado.</div>
+            <div style="font-size:12px;margin-top:6px;color:var(--text-muted);" *ngIf="selectedCustomerId">Saldo actual: <strong>RD$ {{selectedCustomerBalance() | number:'1.2-2'}}</strong></div>
           </div>
 
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
             <button class="btn btn-secondary btn-sm" type="button" (click)="setExactCash()">Monto exacto</button>
-            <button class="btn btn-ghost btn-sm" type="button" (click)="cashPay=0;cardPay=0;transferPay=0;creditPay=0">Limpiar</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(100)">+100</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(200)">+200</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(500)">+500</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(1000)">+1000</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="setFiado()">Fiado completo</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="cashPay=0;cardPay=0;transferPay=0;creditPay=0;selectedCustomerId=''">Limpiar</button>
           </div>
           <div class="pos-change-box" [class.positive]="change()>=0" style="margin-top:10px;">
             <span>Cambio</span><strong>RD$ {{ change() | number:'1.2-2' }}</strong>
@@ -349,10 +363,15 @@ export class PosPage implements OnInit {
   cashPay=0; cardPay=0; transferPay=0; creditPay=0; submitting=false; loadingCash=false; lastSale:any=null;
   customers:any[]=[]; selectedCustomerId='';
   showPayModal=false;
+  showMorePay=false;
   showRecentSales=false;
   selectedCategory=''; showAllProducts=false; scanQty=1; selectedLineIndex=0;
 
   get profile() { return getBusinessProfile(this.auth.businessType()); }
+  selectedCustomerBalance() {
+    const c = this.customers.find((x:any)=>x.id===this.selectedCustomerId);
+    return +(c?.balance || 0);
+  }
   get categories(): string[] {
     const set = new Set<string>();
     for (const p of this.products) { if (p.category_name) set.add(p.category_name); }
@@ -435,9 +454,10 @@ export class PosPage implements OnInit {
   newSale(){ this.lastSale=null; this.notice=''; this.focusSearch(); }
 
   filteredProductsList(): Product[] {
-    let list = this.products;
+    let list = [...this.products];
     if (this.selectedCategory) list = list.filter(p => (p.category_name||'') === this.selectedCategory);
-    return list.slice(0, this.profile.posLayout==='hybrid' ? 20 : 30);
+    list.sort((a:any,b:any)=> (Number((+b.stock_qty)>0) - Number((+a.stock_qty)>0)) || String(a.name||'').localeCompare(String(b.name||'')));
+    return list.slice(0, this.profile.posLayout==='hybrid' ? 24 : 36);
   }
   visibleProducts(): Product[] {
     let list = this.filteredProductsList();
@@ -448,6 +468,8 @@ export class PosPage implements OnInit {
     return list.slice(0, this.showAllProducts ? 24 : 12);
   }
   applyCategoryFilter() { /* client-side filter over loaded products */ }
+  pickCategory(cat: string) { this.selectedCategory = cat; this.applyCategoryFilter(); }
+  clearSearch() { this.search=''; this.selectedCategory=''; this.loadProducts(); }
 
   selectedLine() { return this.cart[this.selectedLineIndex]; }
   setSelectedDiscount(v:any){ const l=this.selectedLine(); if(l){ l.discount_amount = +v||0; this.syncCash(); } }
@@ -463,6 +485,8 @@ export class PosPage implements OnInit {
   }
   numpadClear(){ this.cashPay = 0; }
   setExactCash(){ this.cashPay = this.total(); this.cardPay=0; this.transferPay=0; this.creditPay=0; }
+  addQuickCash(n:number){ this.cashPay = (+this.cashPay||0) + n; this.cardPay=0; this.transferPay=0; this.creditPay=0; }
+  setFiado(){ this.creditPay = this.total(); this.cashPay=0; this.cardPay=0; this.transferPay=0; this.showMorePay=true; }
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent) {

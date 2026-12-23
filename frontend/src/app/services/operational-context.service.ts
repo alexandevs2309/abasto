@@ -105,7 +105,7 @@ export class OperationalContextService {
         const branches = (r?.results ?? r ?? []).filter((b: any) => String(b.company) === String(companyId) && b.is_active !== false);
         if (branches.length === 1) { branchId = String(branches[0].id); this.auth.selectCompany(companyId, branchId); }
         else if (branches.length === 0) { this.message.set('No hay sucursales configuradas. Crea una para comenzar.'); return 'needs_setup'; }
-        else { this.message.set('Selecciona la sucursal donde vas a operar.'); return 'needs_setup'; }
+        else { this.message.set('Elige la sucursal (solo esta vez).'); return 'needs_setup'; }
       }
 
       // Resolve terminal
@@ -116,7 +116,7 @@ export class OperationalContextService {
         const terms = (r?.results ?? r ?? []).filter((t: any) => String(t.branch) === String(branchId) && t.is_active !== false);
         if (terms.length === 1) { terminalId = String(terms[0].id); terminalName = terms[0].name || ''; this.auth.setOperationalContext({ terminalId, terminalName }); }
         else if (terms.length === 0) { this.message.set('No hay terminales configuradas. Crea una para comenzar.'); return 'needs_setup'; }
-        else { this.message.set('Selecciona la terminal donde vas a operar.'); return 'needs_setup'; }
+        else { this.message.set('Elige la caja/terminal que usarás hoy (solo esta vez).'); return 'needs_setup'; }
       }
 
       // Resolve cash register
@@ -127,7 +127,7 @@ export class OperationalContextService {
         const regs = (r?.results ?? r ?? []).filter((x: any) => String(x.terminal) === String(terminalId) && x.is_active !== false);
         if (regs.length === 1) { registerId = String(regs[0].id); registerName = regs[0].name || ''; this.auth.setOperationalContext({ cashRegisterId: registerId, cashRegisterName: registerName }); }
         else if (regs.length === 0) { this.message.set('No hay cajas registradoras configuradas. Crea una para comenzar.'); return 'needs_setup'; }
-        else { this.message.set('Selecciona la caja registradora.'); return 'needs_setup'; }
+        else { this.message.set('Elige la caja registradora (solo esta vez).'); return 'needs_setup'; }
       }
 
       // Resolve open cash session

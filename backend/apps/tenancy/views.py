@@ -24,21 +24,27 @@ class CompanyViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
         # Cualquier usuario autenticado puede crear empresa (bootstrap); se le asigna owner.
         super().perform_create(serializer)
         company = serializer.instance
-        # Bootstrap owner membership para el creador (incluye superuser para flujo demo).
+        # Bootstrap mínimo para operación rápida (colmado): sucursal + terminal + caja.
+        from apps.cash.models import Terminal, CashRegister
+        branch = Branch.objects.create(company=company, code='S1', name='Principal')
+        terminal = Terminal.objects.create(company=company, branch=branch, code='T1', name='Caja Principal')
+        register = CashRegister.objects.create(company=company, branch=branch, terminal=terminal, name='Caja 1')
         Membership.objects.get_or_create(
             user=self.request.user,
             company=company,
             branch=None,
             role=Membership.ROLE_OWNER,
-            defaults={"is_active": True},
+            defaults={"is_active": True, "default_cash_register": register},
         )
+        # if existed, set defaults when missing
+        Membership.objects.filter(user=self.request.user, company=company, role=Membership.ROLE_OWNER, default_cash_register__isnull=True).update(default_cash_register=register, branch=branch)
         log_action(
             actor=self.request.user,
             company=company,
-            action="membership.bootstrap_owner",
-            entity_type="Membership",
-            entity_id=self.request.user.id,
-            after={"company": str(company.id), "role": Membership.ROLE_OWNER},
+            action="company.bootstrap",
+            entity_type="Company",
+            entity_id=company.id,
+            after={"company": str(company.id), "branch": str(branch.id), "terminal": str(terminal.id), "register": str(register.id)},
         )
 
     def perform_update(self, serializer):

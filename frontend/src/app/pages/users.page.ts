@@ -160,6 +160,14 @@ type Branch = { id:string; name:string; };
             <option *ngFor="let b of branches" [value]="b.id">{{b.name}}</option>
           </select>
         </div>
+        <div class="field">
+          <label class="label">Caja por defecto (opcional)</label>
+          <select class="input" [(ngModel)]="form.default_cash_register">
+            <option value="">Sin caja por defecto</option>
+            <option *ngFor="let r of cashRegisters" [value]="r.id">{{r.name}}</option>
+          </select>
+          <div class="muted" style="font-size:11px;margin-top:4px;">El cajero entrará directo a esta caja.</div>
+        </div>
         <div class="field" style="display:flex;gap:8px;align-items:center;">
           <input type="checkbox" [(ngModel)]="form.is_active" id="mactive">
           <label for="mactive" class="label" style="margin:0;">Membresía activa</label>
@@ -200,6 +208,7 @@ export class UsersPage implements OnInit {
   users: User[] = [];
   memberships: Membership[] = [];
   branches: Branch[] = [];
+  cashRegisters: any[] = [];
   loadingUsers = false;
   loadingMemberships = false;
   saving = false;
@@ -225,7 +234,7 @@ export class UsersPage implements OnInit {
   ngOnInit() { this.loadAll(); }
   private h() { return this.auth.headers(); }
 
-  loadAll() { this.loadUsers(); this.loadMemberships(); this.loadBranches(); }
+  loadAll() { this.loadUsers(); this.loadMemberships(); this.loadBranches(); this.loadCashRegisters(); }
 
   private companyParam() {
     const cid = this.auth.companyId();
@@ -252,6 +261,12 @@ export class UsersPage implements OnInit {
       error: () => {}
     });
   }
+  loadCashRegisters() {
+    this.http.get<any>(`${this.apiBase}/cash-registers/${this.companyParam()}`, this.h()).subscribe({
+      next: (r) => { this.cashRegisters = r.results ?? r; },
+      error: () => {}
+    });
+  }
 
   userName(id: string) {
     const u = this.users.find(x => x.id === id);
@@ -268,11 +283,11 @@ export class UsersPage implements OnInit {
 
   edit(m: Membership) {
     const ov = m.capability_overrides || {allow:[],deny:[]};
-    this.form = { id: m.id, user: m.user, role: m.role, branch: m.branch || '', is_active: m.is_active, capability_overrides: JSON.stringify(ov) };
+    this.form = { id: m.id, user: m.user, role: m.role, branch: m.branch || '', default_cash_register: (m as any).default_cash_register || '', is_active: m.is_active, capability_overrides: JSON.stringify(ov) };
     this.syncOverrideMaps(ov);
     this.formError = ''; this.notice = '';
   }
-  resetForm() { this.form = { id:'', user:'', role:'cashier', branch:'', is_active:true, capability_overrides: '{"allow":[],"deny":[]}' }; this.overrideAllow={}; this.overrideDeny={}; this.formError=''; }
+  resetForm() { this.form = { id:'', user:'', role:'cashier', branch:'', default_cash_register:'', is_active:true, capability_overrides: '{"allow":[],"deny":[]}' }; this.overrideAllow={}; this.overrideDeny={}; this.formError=''; }
   syncOverrideMaps(ov:any){
     this.overrideAllow={}; this.overrideDeny={};
     for(const k of (ov?.allow||[])) this.overrideAllow[k]=true;
@@ -297,6 +312,7 @@ export class UsersPage implements OnInit {
       user: this.form.user,
       company: this.auth.companyId(),
       branch: this.form.branch || null,
+      default_cash_register: this.form.default_cash_register || null,
       role: this.form.role,
       is_active: !!this.form.is_active,
       capability_overrides: (()=>{ try { return JSON.parse(this.form.capability_overrides || '{"allow":[],"deny":[]}'); } catch { return {allow:[],deny:[]}; } })(),

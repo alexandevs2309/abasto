@@ -182,76 +182,79 @@ def create_supplier_payment(*, user, company, branch, supplier, amount, method, 
     amount = q2(amount)
     if amount <= 0:
         raise ValidationError({'amount': 'Monto debe ser mayor que cero.'})
-    existing = SupplierPayment.objects.filter(company=company, idempotency_key=idempotency_key).select_for_update().first()
-    if existing:
-        return existing, False
-    if branch.company_id != company.id or supplier.company_id != company.id:
-        raise ValidationError({'company': 'Sucursal/proveedor no pertenece a la empresa.'})
-    if method == SupplierPayment.METHOD_CASH:
-        if not cash_session:
-            raise ValidationError({'cash_session': 'Requerida para pago en efectivo.'})
-        cash_session = CashSession.objects.select_for_update().get(id=cash_session.id, company=company)
-        if cash_session.status != CashSession.STATUS_OPEN:
-            raise ValidationError({'cash_session': 'La sesión de caja no está abierta.'})
-        if cash_session.branch_id != branch.id:
-            raise ValidationError({'cash_session': 'La sesión no pertenece a la sucursal.'})
+    with transaction.atomic():
+        existing = SupplierPayment.objects.filter(company=company, idempotency_key=idempotency_key).select_for_update().first()
+        if existing:
+            return existing, False
+        if branch.company_id != company.id or supplier.company_id != company.id:
+            raise ValidationError({'company': 'Sucursal/proveedor no pertenece a la empresa.'})
+        if method == SupplierPayment.METHOD_CASH:
+            if not cash_session:
+                raise ValidationError({'cash_session': 'Requerida para pago en efectivo.'})
+            cash_session = CashSession.objects.select_for_update().get(id=cash_session.id, company=company)
+            if cash_session.status != CashSession.STATUS_OPEN:
+                raise ValidationError({'cash_session': 'La sesión de caja no está abierta.'})
+            if cash_session.branch_id != branch.id:
+                raise ValidationError({'cash_session': 'La sesión no pertenece a la sucursal.'})
 
-    allocs = list(allocations or [])
-    if allocs:
-        alloc_total = q2(sum((q2(a['amount']) for a in allocs), Decimal('0.00')))
-        if alloc_total != amount:
-            raise ValidationError({'allocations': 'La suma de asignaciones debe ser igual al monto del pago.'})
-    else:
-        # Auto-allocate FIFO to open/partial payables for this supplier.
-        remaining = amount
-        open_payables = SupplierPayable.objects.select_for_update().filter(
-            company=company, supplier=supplier, status__in=[SupplierPayable.STATUS_OPEN, SupplierPayable.STATUS_PARTIAL]
-        ).order_by('issue_date', 'created_at', 'id')
-        for p in open_payables:
-            if remaining <= 0:
-                break
-            bal = _payable_balance(p)
-            if bal <= 0:
-                continue
-            take = bal if bal <= remaining else remaining
-            allocs.append({'payable_id': str(p.id), 'amount': q2(take)})
-            remaining = q2(remaining - take)
-        if remaining > 0:
-            # Unallocated remainder: allow only if there are no open payables (advance payment) by explicit reference; for MVP require full allocation.
-            raise ValidationError({'allocations': 'No hay cuentas por pagar abiertas suficientes para asignar el monto. Especifique allocations.'})
+        allocs = list(allocations or [])
+        if allocs:
+            alloc_total = q2(sum((q2(a['amount']) for a in allocs), Decimal('0.00')))
+            if alloc_total != amount:
+                raise ValidationError({'allocations': 'La suma de asignaciones debe ser igual al monto del pago.'})
+        else:
+            # Auto-allocate FIFO to open/partial payables for this supplier.
+            remaining = amount
+            open_payables = SupplierPayable.objects.select_for_update().filter(
+                company=company, supplier=supplier, status__in=[SupplierPayable.STATUS_OPEN, SupplierPayable.STATUS_PARTIAL]
+            ).order_by('issue_date', 'created_at', 'id')
+            for p in open_payables:
+                if remaining <= 0:
+                    break
+                bal = _payable_balance(p)
+                if bal <= 0:
+                    continue
+                take = bal if bal <= remaining else remaining
+                allocs.append({'payable_id': str(p.id), 'amount': q2(take)})
+                remaining = q2(remaining - take)
+            if remaining > 0:
+                # Unallocated remainder: allow only if there are no open payables (advance payment) by explicit reference; for MVP require full allocation.
+                raise ValidationError({'allocations': 'No hay cuentas por pagar abiertas suficientes para asignar el monto. Especifique allocations.'})
 
-    payment = SupplierPayment.objects.create(
-        company=company, branch=branch, supplier=supplier, cash_session=cash_session,
-        amount=amount, method=method, reference=(reference or '')[:64], notes=(notes or '').strip(),
-        status=SupplierPayment.STATUS_POSTED, created_by=user, idempotency_key=idempotency_key,
-    )
-
-    if allocs:
-        for a in allocs:
-            payable = SupplierPayable.objects.select_for_update().get(id=a['payable_id'], company=company, supplier=supplier)
-            amt = q2(a['amount'])
-            bal = _payable_balance(payable)
-            if amt > bal:
-                raise ValidationError({'allocations': f'Asignación excede saldo pendiente de payable {payable.id}.'})
-            SupplierPaymentAllocation.objects.create(payment=payment, payable=payable, amount=amt)
-            SupplierPayableEntry.objects.create(
-                payable=payable, company=company, entry_type=SupplierPayableEntry.TYPE_CREDIT, amount=amt,
-                reference_type='SUPPLIER_PAYMENT', reference_id=str(payment.id),
-                note='Pago a proveedor', created_by=user, idempotency_key=f'payable:credit:{payment.id}:{payable.id}',
-            )
-            _refresh_payable_status(payable)
-
-    if method == SupplierPayment.METHOD_CASH and cash_session:
-        CashMovement.objects.create(
-            company=company, branch=branch, session=cash_session,
-            movement_type=CashMovement.TYPE_OUT, amount=amount,
-            reason=f'Pago proveedor {supplier.name}'[:255],
-            reference_type='SUPPLIER_PAYMENT', reference_id=str(payment.id),
-            created_by=user, idempotency_key=f'cash:supplier-payment:{payment.id}',
+        payment = SupplierPayment.objects.create(
+            company=company, branch=branch, supplier=supplier, cash_session=cash_session,
+            amount=amount, method=method, reference=(reference or '')[:64], notes=(notes or '').strip(),
+            status=SupplierPayment.STATUS_POSTED, created_by=user, idempotency_key=idempotency_key,
         )
 
-    log_action(actor=user, company=company, action='supplier.payment.created', entity_type='SupplierPayment', entity_id=payment.id, after={'amount': str(amount), 'method': method, 'supplier': str(supplier.id)})
-    return payment, True
+        if allocs:
+            for a in allocs:
+                payable = SupplierPayable.objects.select_for_update().get(id=a['payable_id'], company=company, supplier=supplier)
+                amt = q2(a['amount'])
+                bal = _payable_balance(payable)
+                if amt > bal:
+                    raise ValidationError({'allocations': f'Asignación excede saldo pendiente de payable {payable.id}.'})
+                SupplierPaymentAllocation.objects.create(payment=payment, payable=payable, amount=amt)
+                SupplierPayableEntry.objects.create(
+                    payable=payable, company=company, entry_type=SupplierPayableEntry.TYPE_CREDIT, amount=amt,
+                    reference_type='SUPPLIER_PAYMENT', reference_id=str(payment.id),
+                    note='Pago a proveedor', created_by=user, idempotency_key=f'payable:credit:{payment.id}:{payable.id}',
+                )
+                _refresh_payable_status(payable)
+
+        if method == SupplierPayment.METHOD_CASH and cash_session:
+            CashMovement.objects.create(
+                company=company, branch=branch, session=cash_session,
+                movement_type=CashMovement.TYPE_OUT, amount=amount,
+                reason=f'Pago proveedor {supplier.name}'[:255],
+                reference_type='SUPPLIER_PAYMENT', reference_id=str(payment.id),
+                created_by=user, idempotency_key=f'cash:supplier-payment:{payment.id}',
+            )
+            from apps.cash.models import CashSession as _CashSession
+            _CashSession.objects.filter(id=cash_session.id).update(expected_amount=F('expected_amount') - amount)
+
+        log_action(actor=user, company=company, action='supplier.payment.created', entity_type='SupplierPayment', entity_id=payment.id, after={'amount': str(amount), 'method': method, 'supplier': str(supplier.id)})
+        return payment, True
 
 
 @transaction.atomic
@@ -335,87 +338,88 @@ def receive_purchase_order(*, user, company, order: PurchaseOrder, idempotency_k
     if not idempotency_key or not str(idempotency_key).strip():
         raise ValidationError({'idempotency_key': 'Requerido.'})
     idempotency_key = str(idempotency_key).strip()
-    existing = GoodsReceipt.objects.filter(company=company, idempotency_key=idempotency_key).select_for_update().first()
-    if existing:
-        return existing, False
+    with transaction.atomic():
+        existing = GoodsReceipt.objects.filter(company=company, idempotency_key=idempotency_key).select_for_update().first()
+        if existing:
+            return existing, False
 
-    order = PurchaseOrder.objects.select_for_update().get(id=order.id, company=company)
-    if order.status not in {PurchaseOrder.STATUS_CONFIRMED, PurchaseOrder.STATUS_PARTIAL}:
-        raise ValidationError({'status': 'Solo se pueden recibir órdenes confirmadas o parcialmente recibidas.'})
+        order = PurchaseOrder.objects.select_for_update().get(id=order.id, company=company)
+        if order.status not in {PurchaseOrder.STATUS_CONFIRMED, PurchaseOrder.STATUS_PARTIAL}:
+            raise ValidationError({'status': 'Solo se pueden recibir órdenes confirmadas o parcialmente recibidas.'})
 
-    line_map = {str(l.id): l for l in PurchaseOrderLine.objects.select_for_update().filter(order=order).select_related('product')}
-    if not line_map:
-        raise ValidationError({'lines': 'La orden no tiene líneas.'})
+        line_map = {str(l.id): l for l in PurchaseOrderLine.objects.select_for_update().filter(order=order).select_related('product')}
+        if not line_map:
+            raise ValidationError({'lines': 'La orden no tiene líneas.'})
 
-    normalized = []
-    for item in (lines or []):
-        pol_id = str(item.get('purchase_order_line') or '')
-        pol = line_map.get(pol_id)
-        if not pol:
-            raise ValidationError({'lines': f'Línea de orden inválida: {pol_id}.'})
-        qty = q3(item.get('qty_received'))
-        if qty <= 0:
-            raise ValidationError({'qty_received': 'Cantidad recibida debe ser mayor que cero.'})
-        pending = q3(Decimal(pol.qty_ordered) - Decimal(pol.qty_received))
-        if qty > pending:
-            raise ValidationError({'qty_received': f'Cantidad excede pendiente para {pol.product.name}. Pendiente={pending}.'})
-        normalized.append((pol, qty))
-    if not normalized:
-        raise ValidationError({'lines': 'Debes incluir al menos una línea a recibir.'})
+        normalized = []
+        for item in (lines or []):
+            pol_id = str(item.get('purchase_order_line') or '')
+            pol = line_map.get(pol_id)
+            if not pol:
+                raise ValidationError({'lines': f'Línea de orden inválida: {pol_id}.'})
+            qty = q3(item.get('qty_received'))
+            if qty <= 0:
+                raise ValidationError({'qty_received': 'Cantidad recibida debe ser mayor que cero.'})
+            pending = q3(Decimal(pol.qty_ordered) - Decimal(pol.qty_received))
+            if qty > pending:
+                raise ValidationError({'qty_received': f'Cantidad excede pendiente para {pol.product.name}. Pendiente={pending}.'})
+            normalized.append((pol, qty))
+        if not normalized:
+            raise ValidationError({'lines': 'Debes incluir al menos una línea a recibir.'})
 
-    receipt = GoodsReceipt.objects.create(
-        company=company,
-        branch=order.branch,
-        supplier=order.supplier,
-        purchase_order=order,
-        receipt_number=_next_number(company.id, GoodsReceipt, 'receipt_number', 'RC'),
-        status=GoodsReceipt.STATUS_POSTED,
-        notes=(notes or '').strip(),
-        received_by=user,
-        idempotency_key=idempotency_key,
-    )
-
-    for pol, qty in normalized:
-        product = Product.objects.select_for_update().get(id=pol.product_id, company=company)
-        if not product.is_active or not product.track_inventory:
-            raise ValidationError({'product': f'Producto no disponible para inventario: {product.name}.'})
-        GoodsReceiptLine.objects.create(
-            receipt=receipt,
-            purchase_order_line=pol,
-            product=product,
-            qty_received=qty,
-            unit_cost=pol.unit_cost,
-        )
-        movement = InventoryMovement.objects.create(
+        receipt = GoodsReceipt.objects.create(
             company=company,
             branch=order.branch,
-            product=product,
-            movement_type=InventoryMovement.TYPE_IN,
-            quantity=qty,
-            unit_cost=pol.unit_cost,
-            reference_type='PURCHASE_RECEIPT',
-            reference_id=str(receipt.id),
-            note=f'Recepción {receipt.receipt_number} / OC {order.order_number}',
-            created_by=user,
-            idempotency_key=f'goods-receipt:{receipt.id}:line:{pol.id}',
+            supplier=order.supplier,
+            purchase_order=order,
+            receipt_number=_next_number(company.id, GoodsReceipt, 'receipt_number', 'RC'),
+            status=GoodsReceipt.STATUS_POSTED,
+            notes=(notes or '').strip(),
+            received_by=user,
+            idempotency_key=idempotency_key,
         )
-        Product.objects.filter(id=product.id, company=company).update(
-            stock_qty=F('stock_qty') + qty,
-            cost=pol.unit_cost,  # política simple: último costo de recepción (documentado)
-        )
-        PurchaseOrderLine.objects.filter(id=pol.id).update(qty_received=F('qty_received') + qty)
-        enqueue_outbox(company=company, branch=order.branch, entity_type='InventoryMovement', entity_id=str(movement.id), event_type='inventory.movement.created', idempotency_key=f'inventory.movement:{movement.id}', payload={'movement_id': str(movement.id), 'product_id': str(product.id), 'type': 'IN', 'quantity': str(qty), 'reference_type': 'PURCHASE_RECEIPT', 'reference_id': str(receipt.id)})
 
-    # refresh order status
-    all_lines = list(PurchaseOrderLine.objects.filter(order=order))
-    fully_received = all(q3(l.qty_received) >= q3(l.qty_ordered) for l in all_lines)
-    any_received = any(q3(l.qty_received) > 0 for l in all_lines)
-    order.status = PurchaseOrder.STATUS_RECEIVED if fully_received else (PurchaseOrder.STATUS_PARTIAL if any_received else order.status)
-    order.save(update_fields=['status', 'updated_at'])
+        for pol, qty in normalized:
+            product = Product.objects.select_for_update().get(id=pol.product_id, company=company)
+            if not product.is_active or not product.track_inventory:
+                raise ValidationError({'product': f'Producto no disponible para inventario: {product.name}.'})
+            GoodsReceiptLine.objects.create(
+                receipt=receipt,
+                purchase_order_line=pol,
+                product=product,
+                qty_received=qty,
+                unit_cost=pol.unit_cost,
+            )
+            movement = InventoryMovement.objects.create(
+                company=company,
+                branch=order.branch,
+                product=product,
+                movement_type=InventoryMovement.TYPE_IN,
+                quantity=qty,
+                unit_cost=pol.unit_cost,
+                reference_type='PURCHASE_RECEIPT',
+                reference_id=str(receipt.id),
+                note=f'Recepción {receipt.receipt_number} / OC {order.order_number}',
+                created_by=user,
+                idempotency_key=f'goods-receipt:{receipt.id}:line:{pol.id}',
+            )
+            Product.objects.filter(id=product.id, company=company).update(
+                stock_qty=F('stock_qty') + qty,
+                cost=pol.unit_cost,  # política simple: último costo de recepción (documentado)
+            )
+            PurchaseOrderLine.objects.filter(id=pol.id).update(qty_received=F('qty_received') + qty)
+            enqueue_outbox(company=company, branch=order.branch, entity_type='InventoryMovement', entity_id=str(movement.id), event_type='inventory.movement.created', idempotency_key=f'inventory.movement:{movement.id}', payload={'movement_id': str(movement.id), 'product_id': str(product.id), 'type': 'IN', 'quantity': str(qty), 'reference_type': 'PURCHASE_RECEIPT', 'reference_id': str(receipt.id)})
 
-    # Auto-create payable (CxP) for posted receipt. Idempotent by source.
-    create_payable_from_receipt(user=user, receipt=receipt)
+        # refresh order status
+        all_lines = list(PurchaseOrderLine.objects.filter(order=order))
+        fully_received = all(q3(l.qty_received) >= q3(l.qty_ordered) for l in all_lines)
+        any_received = any(q3(l.qty_received) > 0 for l in all_lines)
+        order.status = PurchaseOrder.STATUS_RECEIVED if fully_received else (PurchaseOrder.STATUS_PARTIAL if any_received else order.status)
+        order.save(update_fields=['status', 'updated_at'])
 
-    log_action(actor=user, company=company, action='purchase.receipt.posted', entity_type='GoodsReceipt', entity_id=receipt.id, after={'receipt_number': receipt.receipt_number, 'order_id': str(order.id), 'order_status': order.status})
-    enqueue_outbox(company=company, branch=order.branch, entity_type='GoodsReceipt', entity_id=str(receipt.id), event_type='purchase.receipt.posted', idempotency_key=f'purchase.receipt.posted:{receipt.id}', payload={'receipt_id': str(receipt.id), 'order_id': str(order.id), 'status': order.status})
-    return receipt, True
+        # Auto-create payable (CxP) for posted receipt. Idempotent by source.
+        create_payable_from_receipt(user=user, receipt=receipt)
+
+        log_action(actor=user, company=company, action='purchase.receipt.posted', entity_type='GoodsReceipt', entity_id=receipt.id, after={'receipt_number': receipt.receipt_number, 'order_id': str(order.id), 'order_status': order.status})
+        enqueue_outbox(company=company, branch=order.branch, entity_type='GoodsReceipt', entity_id=str(receipt.id), event_type='purchase.receipt.posted', idempotency_key=f'purchase.receipt.posted:{receipt.id}', payload={'receipt_id': str(receipt.id), 'order_id': str(order.id), 'status': order.status})
+        return receipt, True

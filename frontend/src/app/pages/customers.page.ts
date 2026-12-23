@@ -74,7 +74,10 @@ type Customer = { id:string; name:string; phone:string; address:string; credit_l
           <div class="field" style="align-self:end;"><button class="btn" type="button" (click)="pay()" [disabled]="paying || num(selected.balance)<=0">{{paying?'Registrando...':'Registrar abono'}}</button></div>
         </div>
         <div class="card-body" *ngIf="payError" style="color:#b91c1c;">{{payError}}</div>
-        <div class="card-body" *ngIf="payNotice" style="color:#166534;">{{payNotice}}</div>
+        <div class="card-body" *ngIf="payNotice" style="color:#166534;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <span>{{payNotice}}</span>
+          <button class="btn btn-secondary btn-sm" *ngIf="lastPaymentReceipt" (click)="showReceipt=true">Ver / imprimir comprobante</button>
+        </div>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Referencia</th><th>Nota</th></tr></thead>
@@ -92,6 +95,35 @@ type Customer = { id:string; name:string; phone:string; address:string; credit_l
         </div>
       </div>
     </div>
+
+    <div class="modal-backdrop" *ngIf="showReceipt && lastPaymentReceipt" (click)="showReceipt=false">
+      <div class="modal" style="max-width:420px;" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div><h3 style="margin:0;font-size:18px;">Comprobante de abono</h3><p class="card-subtitle">Fiado / pago de cliente</p></div>
+          <button class="btn btn-ghost btn-sm" (click)="showReceipt=false">Cerrar</button>
+        </div>
+        <div class="modal-body">
+          <div id="abono-receipt" style="font-family:ui-monospace,monospace;font-size:12px;color:#111;background:#fff;padding:12px;border:1px dashed #ccc;">
+            <div style="text-align:center;font-weight:800;font-size:15px;">{{lastPaymentReceipt.business}}</div>
+            <div style="text-align:center;color:#555;">Comprobante de abono</div>
+            <hr style="border:none;border-top:1px dashed #999;margin:8px 0;">
+            <div style="display:flex;justify-content:space-between;"><span>Fecha:</span><span>{{lastPaymentReceipt.date | date:'short'}}</span></div>
+            <div style="display:flex;justify-content:space-between;"><span>Cliente:</span><strong>{{lastPaymentReceipt.customer_name}}</strong></div>
+            <hr style="border:none;border-top:1px dashed #999;margin:8px 0;">
+            <div style="display:flex;justify-content:space-between;"><span>Saldo anterior:</span><span>RD$ {{lastPaymentReceipt.balance_before | number:'1.2-2'}}</span></div>
+            <div style="display:flex;justify-content:space-between;font-weight:800;font-size:14px;"><span>Abono:</span><span>RD$ {{lastPaymentReceipt.amount | number:'1.2-2'}}</span></div>
+            <div style="display:flex;justify-content:space-between;"><span>Saldo restante:</span><span>RD$ {{lastPaymentReceipt.balance_after | number:'1.2-2'}}</span></div>
+            <div *ngIf="lastPaymentReceipt.note" style="margin-top:8px;color:#555;">Nota: {{lastPaymentReceipt.note}}</div>
+            <hr style="border:none;border-top:1px dashed #999;margin:8px 0;">
+            <div style="text-align:center;color:#555;">Gracias</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn" (click)="showReceipt=false">Cerrar</button>
+          <button class="btn btn-primary" (click)="printReceipt()">Imprimir</button>
+        </div>
+      </div>
+    </div>
   `
 })
 export class CustomersPage {
@@ -103,6 +135,8 @@ export class CustomersPage {
   selected: Customer | null = null;
   loading = false; saving = false; paying = false;
   error = ''; notice = ''; payError=''; payNotice='';
+  lastPaymentReceipt:any=null;
+  showReceipt=false;
   editingId: string | null = null;
   form: any = { name:'', phone:'', address:'', credit_limit:'0.00' };
   payAmount=''; payNote='';
@@ -121,6 +155,8 @@ export class CustomersPage {
   }
   edit(c:Customer){ this.editingId=c.id; this.form={ name:c.name, phone:c.phone||'', address:c.address||'', credit_limit:c.credit_limit||'0.00' }; this.notice=''; this.error=''; }
   reset(){ this.editingId=null; this.form={ name:'', phone:'', address:'', credit_limit:'0.00' }; }
+  companyName(){ const id=this.auth.companyId(); return this.auth.me()?.memberships.find((m:any)=>m.company_id===id)?.company_name || 'ABASTO'; }
+  printReceipt(){ window.print(); }
   save(){
     if(this.saving) return;
     this.error=''; this.notice='';
@@ -151,7 +187,21 @@ export class CustomersPage {
     this.http.post<any>(`${this.apiBase}/customers/payments/`, {
       customer: this.selected.id, amount: this.payAmount, note: this.payNote, reference_type:'PAYMENT', reference_id:'', idempotency_key: crypto.randomUUID()
     }, this.h()).subscribe({
-      next:()=>{ this.paying=false; this.payNotice='Abono registrado.'; this.payAmount=''; this.payNote=''; this.load(); this.select(this.selected!); },
+      next:(entry)=>{ 
+        this.paying=false; this.payNotice='Abono registrado.'; 
+        const prevBalance = Number(this.selected?.balance || 0);
+        this.lastPaymentReceipt = {
+          customer_name: this.selected?.name || '',
+          amount: amount,
+          date: new Date().toISOString(),
+          note: this.payNote || '',
+          entry_id: entry?.id || '',
+          balance_before: prevBalance,
+          balance_after: Math.max(0, prevBalance - amount),
+          business: this.companyName(),
+        };
+        this.payAmount=''; this.payNote=''; this.load(); this.select(this.selected!); 
+      },
       error:(e)=>{ this.paying=false; const d=e?.error; this.payError = d?.amount?.[0] || d?.detail || 'No se pudo registrar el abono.'; }
     });
   }

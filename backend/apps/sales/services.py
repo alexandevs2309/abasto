@@ -267,6 +267,7 @@ def confirm_sale(*, user, data: dict) -> Sale:
                 created_by=user,
                 idempotency_key=f'sale:{sale.id}:cash:{i}',
             )
+            CashSession.objects.filter(id=cash_session.id).update(expected_amount=F('expected_amount') + p['amount'])
         elif p['method'] == Payment.METHOD_CREDIT:
             if not sale.customer_id:
                 raise ValidationError({'customer': 'Cliente requerido para venta a crédito.'})

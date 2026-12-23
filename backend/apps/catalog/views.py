@@ -27,6 +27,12 @@ class CategoryViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
             company_ids = [company_id]
         return qs.filter(company_id__in=company_ids)
 
+    def create(self, request, *args, **kwargs):
+        company_id = request.data.get('company') or request.query_params.get('company') or request.headers.get('X-Company-Id')
+        if company_id and not request.user.is_superuser:
+            require_capability(request.user, company_id, 'manage_products')
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         company = serializer.validated_data['company']
         require_capability(self.request.user, company.id, 'manage_products')
@@ -59,6 +65,12 @@ class ProductViewSet(AuditModelViewSetMixin, viewsets.ModelViewSet):
             return qs
         company_ids = Membership.objects.filter(user=user, is_active=True).values_list('company_id', flat=True)
         return qs.filter(company_id__in=company_ids)
+
+    def create(self, request, *args, **kwargs):
+        company_id = request.data.get('company') or request.query_params.get('company') or request.headers.get('X-Company-Id')
+        if company_id and not request.user.is_superuser:
+            require_capability(request.user, company_id, 'manage_products')
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         company = serializer.validated_data['company']

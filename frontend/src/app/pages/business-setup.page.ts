@@ -45,28 +45,45 @@ type Profile = { id:'colmado'|'minimarket'|'supermarket'; name:string; desc:stri
 
       <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <button class="btn btn-primary" (click)="create()" [disabled]="saving || !name.trim() || !selected">{{saving?'Creando...':'Crear negocio'}}</button>
-        <span class="muted" style="font-size:12px;">Podrás cambiar el perfil luego desde configuración (autorizado).</span>
+        <span class="muted" style="font-size:12px;">El tipo se elige al crear el negocio y no se puede cambiar después.</span>
       </div>
     </div>
   </div>
 
   <div class="card" *ngIf="currentCompany()">
     <div class="card-header"><h2 class="card-title">Empresa actual</h2></div>
-    <div class="card-body" style="display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;">
+    <div class="card-body" style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;">
       <div style="flex:1;min-width:260px;">
         <div class="field" style="margin:0 0 8px;">
           <label class="label">Nombre del negocio</label>
           <input class="input" [(ngModel)]="companyName" placeholder="Nombre del negocio">
         </div>
-        <div class="muted" style="font-size:13px;margin-top:4px;">Tipo actual: <strong>{{auth.businessTypeLabel()}}</strong></div>
+        <div class="grid grid-2 gap-12" style="margin-top:8px;">
+          <div class="field" style="margin:0;"><label class="label">RNC / Cédula</label><input class="input" [(ngModel)]="taxId" placeholder="Ej: 130-00000-1"></div>
+          <div class="field" style="margin:0;"><label class="label">Teléfono</label><input class="input" [(ngModel)]="phone" placeholder="Ej: 809-000-0000"></div>
+        </div>
+        <div class="field" style="margin-top:8px;"><label class="label">Dirección</label><input class="input" [(ngModel)]="address" placeholder="Dirección del negocio"></div>
+        <div class="field" style="margin-top:10px;">
+          <label class="label">Logo del negocio (para ticket)</label>
+          <input class="input" type="file" accept="image/*" (change)="onLogoSelected($event)">
+          <div *ngIf="logoUrl" style="margin-top:8px;display:flex;gap:10px;align-items:center;">
+            <img [src]="logoUrl" alt="Logo" style="width:64px;height:64px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;padding:4px;">
+            <button type="button" class="btn btn-ghost btn-sm" (click)="removeLogo()">Quitar logo</button>
+          </div>
+        </div>
+        <div class="muted" style="font-size:13px;margin-top:4px;">Tipo de negocio: <strong>{{auth.businessTypeLabel()}}</strong></div>
+        <div class="muted" style="font-size:12px;margin-top:6px;" *ngIf="auth.businessType()">El tipo de negocio se define al crear el negocio y no se puede cambiar. Esto mantiene la configuración y la experiencia consistentes.</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <select class="input" style="width:auto;min-width:180px;" [(ngModel)]="changeType">
-          <option value="colmado">Colmado</option>
-          <option value="minimarket">Minimarket</option>
-          <option value="supermarket">Supermercado</option>
-        </select>
-        <button class="btn btn-primary" (click)="saveProfile()" [disabled]="savingProfile || !changeType">Guardar cambios</button>
+        <ng-container *ngIf="!auth.businessType()">
+          <select class="input" style="width:auto;min-width:180px;" [(ngModel)]="changeType">
+            <option value="colmado">Colmado</option>
+            <option value="minimarket">Minimarket</option>
+            <option value="supermarket">Supermercado</option>
+          </select>
+          <span class="muted" style="font-size:12px;">Puedes definirlo una sola vez.</span>
+        </ng-container>
+        <button class="btn btn-primary" (click)="saveProfile()" [disabled]="savingProfile || (!auth.businessType() && !changeType)">Guardar</button>
       </div>
     </div>
   </div>
@@ -93,6 +110,12 @@ export class BusinessSetupPage {
   apiBase = this.auth.apiBase;
   name = '';
   companyName = '';
+  taxId = '';
+  phone = '';
+  address = '';
+  logoFile: File | null = null;
+  logoUrl = '';
+  removeLogoFlag = false;
   selected: 'colmado'|'minimarket'|'supermarket' | '' = '';
   changeType: 'colmado'|'minimarket'|'supermarket' = 'colmado';
   saving = false; savingProfile=false; error=''; notice='';
@@ -107,6 +130,24 @@ export class BusinessSetupPage {
     const bt = this.auth.businessType();
     if (bt) this.changeType = bt;
     this.companyName = this.currentCompany()?.company_name || '';
+    this.loadCompany();
+  }
+
+  loadCompany() {
+    const c = this.currentCompany();
+    if (!c) return;
+    this.http.get<any>(`${this.apiBase}/companies/${c.company_id}/`, this.h()).subscribe({
+      next: (co) => {
+        this.companyName = co?.name || this.companyName;
+        this.taxId = co?.tax_id || '';
+        this.phone = co?.phone || '';
+        this.address = co?.address || '';
+        this.logoUrl = co?.logo || '';
+        this.logoFile = null;
+        this.removeLogoFlag = false;
+      },
+      error: () => {}
+    });
   }
 
   currentCompany() { return this.auth.currentMembership(); }
@@ -117,20 +158,44 @@ export class BusinessSetupPage {
     this.saving=true; this.error=''; this.notice='';
     this.http.post<any>(`${this.apiBase}/companies/`, { name: this.name.trim(), business_type: this.selected }, this.h()).subscribe({
       next: () => {
-        this.saving=false; this.notice='Negocio creado. Recargando perfil...';
-        this.auth.loadMe().subscribe({ next: () => { this.router.navigateByUrl('/setup'); }, error: () => { this.router.navigateByUrl('/setup'); } });
+        this.saving=false; this.notice='Negocio creado. Preparando tu caja...';
+        this.auth.loadMe().subscribe({
+          next: () => { this.router.navigateByUrl('/cash?open=1'); },
+          error: () => { this.router.navigateByUrl('/cash?open=1'); }
+        });
       },
       error: (e) => { this.saving=false; this.error = e?.error?.business_type?.[0] || e?.error?.detail || 'No se pudo crear el negocio.'; }
     });
   }
 
+  onLogoSelected(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.logoFile = file;
+    this.removeLogoFlag = false;
+    const reader = new FileReader();
+    reader.onload = () => this.logoUrl = String(reader.result || '');
+    reader.readAsDataURL(file);
+  }
+  removeLogo() { this.logoFile = null; this.logoUrl = ''; this.removeLogoFlag = true; }
+
   saveProfile() {
     const company = this.currentCompany();
-    if (!company || !this.changeType || this.savingProfile) return;
+    if (!company || this.savingProfile) return;
+    if (!this.auth.businessType() && !this.changeType) return;
     this.savingProfile=true; this.error=''; this.notice='';
-    const payload:any = { business_type: this.changeType };
-    if (this.companyName.trim()) payload.name = this.companyName.trim();
-    this.http.patch<any>(`${this.apiBase}/companies/${company.company_id}/`, payload, this.h()).subscribe({
+    const fd = new FormData();
+    let has = false;
+    if (!this.auth.businessType() && this.changeType) { fd.append('business_type', this.changeType); has = true; }
+    if (this.companyName.trim()) { fd.append('name', this.companyName.trim()); has = true; }
+    fd.append('tax_id', this.taxId.trim()); has = true;
+    fd.append('phone', this.phone.trim());
+    fd.append('address', this.address.trim());
+    if (this.logoFile) { fd.append('logo', this.logoFile); has = true; }
+    // quitar logo: por ahora solo reemplazo; para quitar se puede subir uno nuevo.
+    if (!has) { this.savingProfile=false; this.notice='No hay cambios para guardar.'; return; }
+    this.http.patch<any>(`${this.apiBase}/companies/${company.company_id}/`, fd, this.h()).subscribe({
       next: () => {
         this.savingProfile=false; this.notice='Cambios guardados.';
         this.auth.loadMe().subscribe({ next: ()=>{ this.companyName = this.currentCompany()?.company_name || this.companyName; } });

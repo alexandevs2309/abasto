@@ -3,7 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { tap } from 'rxjs';
 
 export type BusinessType = 'colmado' | 'minimarket' | 'supermarket' | '';
-export interface Membership { company_id: string; company_name: string; company_business_type?: BusinessType; role: string; branch_id: string | null; branch_name?: string | null; }
+export interface Membership { membership_id?: string; company_id: string; company_name: string; company_business_type?: BusinessType; role: string; branch_id: string | null; branch_name?: string | null; default_cash_register_id?: string | null; default_cash_register_name?: string | null; default_terminal_id?: string | null; default_terminal_name?: string | null; default_register_branch_id?: string | null; }
 export interface MeResponse { user: { id: string; username: string; email: string; first_name?: string; last_name?: string }; memberships: Membership[]; capabilities?: string[]; }
 
 @Injectable({ providedIn: 'root' })
@@ -63,6 +63,31 @@ export class AuthService {
     this.branchId.set(branchId);
     localStorage.setItem('colmado_company', companyId);
     localStorage.setItem('colmado_branch', branchId);
+    this.applyDefaultsForCompany(companyId);
+  }
+
+  applyDefaultsForCompany(companyId: string) {
+    const m = this.me()?.memberships.find(x => x.company_id === companyId);
+    if (!m) return;
+    // If membership has branch, prefer it
+    if (m.branch_id && !this.branchId()) {
+      this.branchId.set(m.branch_id);
+      localStorage.setItem('colmado_branch', m.branch_id);
+    }
+    // Default cash register/terminal from membership
+    if (m.default_cash_register_id && !this.cashRegisterId()) {
+      if (m.default_register_branch_id) {
+        this.branchId.set(m.default_register_branch_id);
+        localStorage.setItem('colmado_branch', m.default_register_branch_id);
+      }
+      this.setOperationalContext({
+        terminalId: m.default_terminal_id || '',
+        terminalName: m.default_terminal_name || '',
+        cashRegisterId: m.default_cash_register_id,
+        cashRegisterName: m.default_cash_register_name || '',
+        cashSessionId: ''
+      });
+    }
   }
 
   setOperationalContext(ctx: {terminalId?:string; terminalName?:string; cashRegisterId?:string; cashRegisterName?:string; cashSessionId?:string}) {

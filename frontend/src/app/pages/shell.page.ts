@@ -13,22 +13,25 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
   standalone: true,
   imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, ToastContainerComponent, ConfirmDialogComponent],
   template: `
-  <div class="shell">
+  <div class="shell" [class.sidebar-collapsed]="sidebarCollapsed">
     <div class="sidebar-overlay" *ngIf="mobileNavOpen" (click)="mobileNavOpen=false"></div>
-    <aside class="sidebar" [class.open]="mobileNavOpen">
+    <aside class="sidebar" [class.open]="mobileNavOpen" [class.collapsed]="sidebarCollapsed">
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5-8 4.5-8-4.5Z" fill="rgba(255,255,255,.95)"/><path d="M4 7.5v9L12 21l8-4.5v-9" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/><path d="m8 9.7 8 4.5" stroke="#0f6a4f" stroke-width="1.2"/></svg>
         </div>
-        <div class="brand-name">
+        <div class="brand-name" *ngIf="!sidebarCollapsed">
           <div class="brand-mark">ABASTO</div>
           <div class="brand-sub">Sistema comercial</div>
         </div>
+        <button class="btn btn-ghost btn-sm sidebar-collapse-btn" type="button" (click)="toggleSidebar()" [attr.title]="sidebarCollapsed ? 'Expandir menú' : 'Colapsar menú'">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path *ngIf="!sidebarCollapsed" d="M15 18l-6-6 6-6"/><path *ngIf="sidebarCollapsed" d="M9 6l6 6-6 6"/></svg>
+        </button>
       </div>
 
       <nav class="nav" (click)="closeMobile()">
         <ng-container *ngFor="let section of sections">
-          <div class="nav-section" *ngIf="section.items.length">{{section.label}}</div>
+          <div class="nav-section" *ngIf="section.items.length && !sidebarCollapsed">{{section.label}}</div>
           <a class="nav-item" *ngFor="let item of section.items" [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="item.path==='/reports' ? exactMatch : defaultMatch">
             <span class="nav-icon" aria-hidden="true">
               <svg *ngIf="item.icon==='home'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.8V21h13V9.8"/></svg>
@@ -50,17 +53,17 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
               <svg *ngIf="item.icon==='register'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M8 7V5h8v2M8 12h3"/></svg>
               <svg *ngIf="item.icon==='category'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg>
             </span>
-            <span class="nav-label">{{item.label}}</span>
+            <span class="nav-label" *ngIf="!sidebarCollapsed">{{item.label}}</span>
           </a>
         </ng-container>
       </nav>
 
       <div class="sidebar-foot">
-        <div class="sidebar-foot-main">
+        <div class="sidebar-foot-main" *ngIf="!sidebarCollapsed">
           <span class="sidebar-foot-app">ABASTO</span>
           <span class="sidebar-foot-meta">{{profile.label}}</span>
         </div>
-        <div class="sidebar-foot-ver">v0.1</div>
+        <div class="sidebar-foot-ver" *ngIf="!sidebarCollapsed">v0.1</div>
       </div>
     </aside>
 
@@ -76,6 +79,9 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
           </div>
         </div>
         <div class="topbar-right">
+          <a class="btn btn-primary btn-sm" *ngIf="can('create_sales')" routerLink="/pos">
+            Vender
+          </a>
           <a class="btn btn-sm" *ngIf="auth.hasCapability('open_cash')" [class.btn-primary]="!auth.cashSessionId()" [class.btn-secondary]="!!auth.cashSessionId()" routerLink="/cash" [queryParams]="auth.cashSessionId() ? {} : {open:'1'}">
             {{auth.cashSessionId() ? 'Caja abierta' : 'Abrir caja'}}
           </a>
@@ -89,9 +95,12 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
             <svg *ngIf="theme==='dark'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2.5 12H5M19 12h2.5M4.2 19.8 6 18M18 6l1.8-1.8"/></svg>
             <span class="hide-mobile">{{theme==='dark' ? 'Claro' : 'Oscuro'}}</span>
           </button>
-          <a class="btn btn-ghost btn-sm user-chip" routerLink="/profile" *ngIf="auth.me()" title="Mi perfil">
+          <a class="user-chip" routerLink="/profile" *ngIf="auth.me()" title="Mi perfil">
             <span class="user-avatar">{{(auth.me()?.user?.username || 'U').slice(0,1).toUpperCase()}}</span>
-            <span class="hide-mobile">{{auth.me()?.user?.username}}</span>
+            <span class="user-chip-meta hide-mobile">
+              <span class="user-chip-name">{{auth.me()?.user?.username}}</span>
+              <span class="user-chip-role">{{roleName() || 'Usuario'}}</span>
+            </span>
           </a>
           <button class="btn btn-ghost btn-sm" (click)="logout()">Salir</button>
         </div>
@@ -109,12 +118,14 @@ export class ShellPage implements OnInit {
   auth = inject(AuthService);
   private router = inject(Router);
   mobileNavOpen = false;
+  sidebarCollapsed = localStorage.getItem('abasto.sidebar.collapsed') === '1';
   theme: 'light' | 'dark' = 'light';
   sections: Array<{label:string; items: NavEntry[]}> = [];
   readonly exactMatch = { exact: true as const };
   readonly defaultMatch = { exact: false as const };
   get profile() { return getBusinessProfile(this.auth.businessType()); }
   can(cap: string) { return this.auth.hasCapability(cap); }
+  isCashierRole() { return (this.auth.me()?.memberships.find((m:any)=>m.company_id===this.auth.companyId())?.role || '').toLowerCase() === 'cashier'; }
 
   constructor() {
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => { this.mobileNavOpen = false; this.refreshNav(); });
@@ -139,7 +150,26 @@ export class ShellPage implements OnInit {
       return {label, items};
     };
 
-    const sections = [
+    const isColmado = this.auth.businessType() === 'colmado';
+    const isSuper = this.auth.businessType() === 'supermarket';
+    const role = (this.auth.me()?.memberships.find((m:any)=>m.company_id===this.auth.companyId())?.role || '').toLowerCase();
+    const isCashier = role === 'cashier';
+    const sections = (isColmado && isCashier) ? [
+      pick('Inicio', ['/reports']),
+      pick('Trabajo diario', ['/pos', '/cash', '/customers', '/sales']),
+    ] : isColmado ? [
+      pick('Inicio', ['/reports']),
+      pick('Operación diaria', ['/pos', '/cash', '/customers', '/sales']),
+      pick('Productos', ['/catalog', '/inventory']),
+      pick('Compras y gastos', ['/purchases', '/suppliers', '/payables', '/expenses']),
+    ] : isSuper ? [
+      pick('Control', ['/reports']),
+      pick('Operación', ['/pos', '/sales', '/cash']),
+      pick('Inventario y catálogo', ['/inventory', '/catalog']),
+      pick('Compras', ['/purchases', '/suppliers', '/payables']),
+      pick('Gastos', ['/expenses']),
+      pick('Clientes', ['/customers']),
+    ] : [
       pick('Inicio', ['/reports']),
       pick('Operación', ['/pos', '/sales', '/cash']),
       pick('Productos', ['/catalog', '/inventory']),
@@ -151,7 +181,7 @@ export class ShellPage implements OnInit {
     // Admin
     const admin: NavEntry[] = [];
     const push = (cap:string, item:NavEntry) => { if (this.can(cap)) admin.push(item); };
-    if (!this.auth.hasOperationalContext) push('manage_settings', {path:'/setup', label:'Elegir caja de trabajo', icon:'settings'});
+    if (!this.auth.hasOperationalContext) push('manage_settings', {path:'/setup', label:'Configurar caja', icon:'settings'});
     push('manage_products', {path:'/categories', label:'Categorías', icon:'category'});
     push('manage_branches', {path:'/branches', label:'Sucursales', icon:'building'});
     push('manage_terminals', {path:'/terminals', label:'Terminales / POS', icon:'terminal'});
@@ -181,11 +211,11 @@ export class ShellPage implements OnInit {
       '/business-setup': 'Datos del negocio',
       '/pos': 'Punto de venta',
       '/sales': 'Ventas',
-      '/cash': 'Caja y sesiones',
+      '/cash': 'Caja',
       '/catalog': 'Productos',
       '/categories': 'Categorías',
       '/inventory': 'Inventario',
-      '/setup': 'Elegir caja de trabajo',
+      '/setup': 'Configurar caja',
       '/branches': 'Sucursales',
       '/terminals': 'Terminales',
       '/cash-registers': 'Cajas registradoras',
@@ -209,6 +239,10 @@ export class ShellPage implements OnInit {
   toggleTheme() { this.theme = this.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('abasto-theme', this.theme); this.applyTheme(); }
   applyTheme() { document.documentElement.setAttribute('data-theme', this.theme); }
   closeMobile() { this.mobileNavOpen = false; }
+  toggleSidebar() {
+    this.sidebarCollapsed = !this.sidebarCollapsed;
+    localStorage.setItem('abasto.sidebar.collapsed', this.sidebarCollapsed ? '1' : '0');
+  }
 
   companyName() {
     const id = this.auth.companyId();
