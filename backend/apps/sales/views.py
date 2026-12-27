@@ -39,6 +39,7 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
         if p.get('date_from'): qs = qs.filter(created_at__date__gte=p['date_from'])
         if p.get('date_to'): qs = qs.filter(created_at__date__lte=p['date_to'])
         if p.get('payment_method'): qs = qs.filter(payments__method=p['payment_method']).distinct()
+        if p.get('cash_session'): qs = qs.filter(cash_session_id=p['cash_session'])
         company = (p.get('company') or self.request.headers.get('X-Company-Id'))
         if ids is not None and company:
             from apps.core.permissions import scoped_branch_ids
@@ -101,6 +102,8 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     def void(self, request, pk=None):
         sale = self.get_object()
         require_capability(request.user, sale.company_id, 'void_sales')
+        from apps.core.permissions import enforce_branch_scope
+        enforce_branch_scope(request.user, sale.company_id, sale.branch_id)
         reason = (request.data.get('reason') or '').strip()
         sale = void_sale(user=request.user, sale=sale, reason=reason, idempotency_key=request.data.get('idempotency_key',''))
         return Response(SaleSerializer(sale).data)
@@ -109,6 +112,8 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     def returns_create(self, request, pk=None):
         sale = self.get_object()
         require_capability(request.user, sale.company_id, 'manage_returns')
+        from apps.core.permissions import enforce_branch_scope
+        enforce_branch_scope(request.user, sale.company_id, sale.branch_id)
         s = SaleReturnCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         sr = create_sale_return(user=request.user, sale=sale, data=s.validated_data)

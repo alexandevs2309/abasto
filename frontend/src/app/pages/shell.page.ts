@@ -154,8 +154,7 @@ export class ShellPage implements OnInit {
     const isSuper = this.auth.businessType() === 'supermarket';
     const role = (this.auth.me()?.memberships.find((m:any)=>m.company_id===this.auth.companyId())?.role || '').toLowerCase();
     const isCashier = role === 'cashier';
-    const sections = (isColmado && isCashier) ? [
-      pick('Inicio', ['/reports']),
+    const sections = isCashier ? [
       pick('Trabajo diario', ['/pos', '/cash', '/customers', '/sales']),
     ] : isColmado ? [
       pick('Inicio', ['/reports']),

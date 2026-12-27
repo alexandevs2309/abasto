@@ -17,6 +17,7 @@ from apps.sales.views import SaleViewSet
 from apps.inventory.views import InventoryMovementViewSet
 from apps.customers.views import CustomerViewSet
 from apps.sync.views import SyncPushView, SyncPullView, SyncAckView, DeviceRegisterView, SyncStatusView
+from apps.fiscal.views import FiscalDocumentViewSet, FiscalConfigView
 from apps.purchases.views import SupplierViewSet, PurchaseOrderViewSet, GoodsReceiptViewSet, SupplierPayableViewSet, SupplierPaymentViewSet
 from apps.expenses.views import ExpenseViewSet, ExpenseCategoryViewSet
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -41,6 +42,7 @@ router.register(r"purchase-orders", PurchaseOrderViewSet, basename="purchase-ord
 router.register(r"goods-receipts", GoodsReceiptViewSet, basename="goods-receipt")
 router.register(r"supplier-payables", SupplierPayableViewSet, basename="supplier-payable")
 router.register(r"supplier-payments", SupplierPaymentViewSet, basename="supplier-payment")
+router.register(r"fiscal-documents", FiscalDocumentViewSet, basename="fiscal-document")
 router.register(r"expense-categories", ExpenseCategoryViewSet, basename="expense-category")
 router.register(r"expenses", ExpenseViewSet, basename="expense")
 
@@ -59,6 +61,7 @@ urlpatterns = [
     path("api/v1/sync/ack/", SyncAckView.as_view(), name="sync-ack"),
     path("api/v1/sync/devices/", DeviceRegisterView.as_view(), name="sync-devices"),
     path("api/v1/sync/status/", SyncStatusView.as_view(), name="sync-status"),
+    path("api/v1/fiscal/config/", FiscalConfigView.as_view(), name="fiscal-config"),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/v1/", include(router.urls)),

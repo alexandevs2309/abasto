@@ -87,6 +87,39 @@ type Profile = { id:'colmado'|'minimarket'|'supermarket'; name:string; desc:stri
       </div>
     </div>
   </div>
+
+  <div class="card" *ngIf="currentCompany()" style="margin-top:18px;">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Factura electrónica (e-CF / DGII)</h2>
+        <p class="card-subtitle">Conexión con AURON-ECF-ENGINE para emitir comprobantes electrónicos.</p>
+      </div>
+      <span class="badge" [class.badge-success]="fiscal.enabled" [class.badge-muted]="!fiscal.enabled">{{fiscal.enabled ? 'Habilitado' : 'Deshabilitado'}}</span>
+    </div>
+    <div class="card-body">
+      <div *ngIf="fiscalError" class="alert alert-error">{{fiscalError}}</div>
+      <div *ngIf="fiscalNotice" class="alert alert-success">{{fiscalNotice}}</div>
+      <div class="grid grid-2 gap-12">
+        <div class="field"><label class="label">URL del motor e-CF</label><input class="input" [(ngModel)]="fiscal.engine_base_url" placeholder="http://localhost:8000"></div>
+        <div class="field"><label class="label">Token del motor</label><input class="input" [(ngModel)]="fiscal.engine_token" placeholder="Token API"></div>
+        <div class="field"><label class="label">ID Certificado (engine)</label><input class="input" [(ngModel)]="fiscal.certificate_id" placeholder="ID certificado"></div>
+        <div class="field"><label class="label">Tipo e-CF por defecto</label>
+          <select class="input" [(ngModel)]="fiscal.default_tipo_ecf"><option value="32">32 - Consumo</option><option value="31">31 - Crédito Fiscal</option></select>
+        </div>
+        <div class="field"><label class="label">RNC Emisor</label><input class="input" [(ngModel)]="fiscal.rnc_emisor"></div>
+        <div class="field"><label class="label">Razón social emisor</label><input class="input" [(ngModel)]="fiscal.razon_social_emisor"></div>
+        <div class="field"><label class="label">Nombre comercial</label><input class="input" [(ngModel)]="fiscal.nombre_comercial"></div>
+        <div class="field"><label class="label">Correo emisor</label><input class="input" [(ngModel)]="fiscal.correo_emisor"></div>
+        <div class="field"><label class="label">Dirección emisor</label><input class="input" [(ngModel)]="fiscal.direccion_emisor"></div>
+        <div class="field"><label class="label">Municipio (código DGII)</label><input class="input" [(ngModel)]="fiscal.municipio" placeholder="010101"></div>
+        <div class="field"><label class="label">Provincia (código DGII)</label><input class="input" [(ngModel)]="fiscal.provincia" placeholder="010000"></div>
+        <div class="field" style="display:flex;align-items:end;"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" [(ngModel)]="fiscal.enabled"> <span>Habilitar facturación electrónica</span></label></div>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:8px;">
+        <button class="btn btn-primary" (click)="saveFiscal()" [disabled]="fiscalSaving">{{fiscalSaving ? 'Guardando...' : 'Guardar configuración fiscal'}}</button>
+      </div>
+    </div>
+  </div>
   `,
   styles: [`
     .biz-type-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:8px}
@@ -118,6 +151,8 @@ export class BusinessSetupPage {
   removeLogoFlag = false;
   selected: 'colmado'|'minimarket'|'supermarket' | '' = '';
   changeType: 'colmado'|'minimarket'|'supermarket' = 'colmado';
+  fiscal:any = { enabled:false, engine_base_url:'', engine_token:'', certificate_id:'', default_tipo_ecf:'32', rnc_emisor:'', razon_social_emisor:'', nombre_comercial:'', direccion_emisor:'', municipio:'', provincia:'', correo_emisor:'' };
+  fiscalLoading=false; fiscalSaving=false; fiscalError=''; fiscalNotice='';
   saving = false; savingProfile=false; error=''; notice='';
 
   profiles: Profile[] = [
@@ -150,8 +185,28 @@ export class BusinessSetupPage {
     });
   }
 
+  ngOnInit() { this.loadCompany(); this.loadFiscal(); }
   currentCompany() { return this.auth.currentMembership(); }
   private h() { return this.auth.headers(); }
+
+  loadFiscal() {
+    const company = this.auth.companyId();
+    if (!company) return;
+    this.fiscalLoading=true; this.fiscalError='';
+    this.http.get<any>(`${this.apiBase}/fiscal/config/?company=${company}`, this.h()).subscribe({
+      next: (c) => { this.fiscal = { ...this.fiscal, ...c }; this.fiscalLoading=false; },
+      error: (e) => { this.fiscalLoading=false; this.fiscalError = e?.error?.detail || 'No se pudo cargar configuración fiscal.'; }
+    });
+  }
+  saveFiscal() {
+    const company = this.auth.companyId();
+    if (!company || this.fiscalSaving) return;
+    this.fiscalSaving=true; this.fiscalError=''; this.fiscalNotice='';
+    this.http.put<any>(`${this.apiBase}/fiscal/config/`, { ...this.fiscal, company }, this.h()).subscribe({
+      next: (c) => { this.fiscal = { ...this.fiscal, ...c }; this.fiscalSaving=false; this.fiscalNotice='Configuración fiscal guardada.'; },
+      error: (e) => { this.fiscalSaving=false; this.fiscalError = e?.error?.detail || 'No se pudo guardar configuración fiscal.'; }
+    });
+  }
 
   create() {
     if (!this.name.trim() || !this.selected || this.saving) return;

@@ -305,11 +305,9 @@ class SupplierPaymentViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
     @action(detail=True, methods=['post'])
     def void(self, request, pk=None):
         payment = self.get_object()
-        # dedicated capability, fallback to manage_purchases for admin/supervisor roles
-        try:
-            require_capability(request.user, payment.company_id, 'void_purchases')
-        except Exception:
-            require_capability(request.user, payment.company_id, 'manage_purchases')
+        require_capability(request.user, payment.company_id, 'manage_purchases')
+        from apps.core.permissions import enforce_branch_scope
+        enforce_branch_scope(request.user, payment.company_id, payment.branch_id)
         payment, _ = void_supplier_payment(user=request.user, payment=payment)
         p = SupplierPayment.objects.select_related('supplier').get(id=payment.id)
         return Response({

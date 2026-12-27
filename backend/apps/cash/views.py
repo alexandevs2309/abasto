@@ -175,6 +175,8 @@ class CashSessionViewSet(viewsets.ModelViewSet):
     def close_session(self, request, pk=None):
         session = self.get_object()
         require_capability(request.user, session.company_id, 'close_cash')
+        from apps.core.permissions import enforce_branch_scope
+        enforce_branch_scope(request.user, session.company_id, session.branch_id)
         s = CloseCashSessionSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         with transaction.atomic():
@@ -232,6 +234,8 @@ class CashSessionViewSet(viewsets.ModelViewSet):
     def summary(self, request, pk=None):
         session = self.get_object()
         require_capability(request.user, session.company_id, 'view_cash')
+        from apps.core.permissions import enforce_branch_scope
+        enforce_branch_scope(request.user, session.company_id, session.branch_id)
         qs = CashMovement.objects.filter(session=session)
         def sum_amount(*types, reference_type=None):
             q = qs

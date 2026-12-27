@@ -79,8 +79,29 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
         <img [src]="qrDataUrl" alt="QR comprobante" style="width:140px;height:140px;display:inline-block;" />
         <div class="ticket-muted ticket-small" style="margin-top:4px;">QR resumen de venta</div>
       </div>
+      <div class="ticket-hr" *ngIf="fiscalDoc?.encf"></div>
+      <div class="ticket-center" *ngIf="fiscalDoc?.encf"><strong>e-CF:</strong> {{fiscalDoc.encf}}</div>
+      <div class="ticket-center ticket-muted" *ngIf="fiscalDoc?.track_id">Track: {{fiscalDoc.track_id}}</div>
       <div class="ticket-center ticket-muted">¡Gracias por su compra!</div>
       <div class="ticket-center ticket-muted ticket-small">Ref: {{sale.sale_number || sale.id}}</div>
+    </div>
+  </div>
+
+  <div class="card no-print" *ngIf="sale" style="margin-top:16px;max-width:420px;">
+    <div class="card-header"><div><h2 class="card-title">Factura electrónica (e-CF)</h2><p class="card-subtitle">Integración con AURON-ECF-ENGINE</p></div></div>
+    <div class="card-body">
+      <div *ngIf="fiscalError" class="alert alert-error">{{fiscalError}}</div>
+      <div *ngIf="fiscalDoc" style="font-size:13px;display:grid;gap:6px;">
+        <div><span class="muted">Estado:</span> <strong>{{fiscalDoc.status}}</strong></div>
+        <div *ngIf="fiscalDoc.encf"><span class="muted">eNCF:</span> <strong>{{fiscalDoc.encf}}</strong></div>
+        <div *ngIf="fiscalDoc.track_id"><span class="muted">Track ID:</span> <strong>{{fiscalDoc.track_id}}</strong></div>
+        <div *ngIf="fiscalDoc.last_error" style="color:var(--danger);font-size:12px;">{{fiscalDoc.last_error}}</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button class="btn btn-secondary btn-sm" (click)="createFiscal()" [disabled]="fiscalLoading">{{fiscalLoading ? 'Procesando...' : 'Generar e-CF'}}</button>
+        <button class="btn btn-primary btn-sm" (click)="sendFiscal()" [disabled]="fiscalLoading || !fiscalDoc">{{fiscalLoading ? 'Procesando...' : 'Enviar e-CF'}}</button>
+        <button class="btn btn-ghost btn-sm" (click)="refreshFiscal()" [disabled]="fiscalLoading || !fiscalDoc">Actualizar estado</button>
+      </div>
     </div>
   </div>
   `,
@@ -122,6 +143,10 @@ export class SalesTicketPage implements OnInit {
   companyLogo = '';
   companyLegalName = '';
   qrDataUrl = '';
+  fiscalDoc:any=null;
+  fiscalLoading=false;
+  fiscalError='';
+  saleId='';
 
   companyName() {
     const id = this.auth.companyId();
@@ -142,12 +167,14 @@ export class SalesTicketPage implements OnInit {
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) { this.error = 'Venta no especificada.'; return; }
+    this.saleId = id;
     this.loading = true;
     this.loadCompany();
     this.http.get<Sale>(`${this.apiBase}/sales/${id}/`, this.auth.headers()).subscribe({
       next: (s) => {
         this.sale = s; this.loading = false;
         this.buildQr();
+        this.loadFiscal();
         if (this.route.snapshot.queryParamMap.get('print') === '1') {
           setTimeout(() => window.print(), 600);
         }
@@ -187,6 +214,39 @@ export class SalesTicketPage implements OnInit {
     this.http.get<any>(`${this.apiBase}/companies/${id}/`, this.auth.headers()).subscribe({
       next: (c) => { this.companyTax = c?.tax_id || ''; this.companyAddress = c?.address || ''; this.companyPhone = c?.phone || ''; this.companyLogo = c?.logo || ''; this.companyLegalName = c?.legal_name || ''; },
       error: () => {}
+    });
+  }
+
+  loadFiscal() {
+    const company = this.auth.companyId();
+    if (!company) return;
+    this.http.get<any>(`${this.apiBase}/fiscal-documents/?sale=${this.saleId}&company=${company}`, this.auth.headers()).subscribe({
+      next: (r) => { const items = r?.results ?? r ?? []; this.fiscalDoc = items[0] || null; },
+      error: () => {}
+    });
+  }
+  createFiscal() {
+    if (this.fiscalLoading) return;
+    this.fiscalLoading=true; this.fiscalError='';
+    this.http.post<any>(`${this.apiBase}/fiscal-documents/`, { company: this.auth.companyId(), sale: this.saleId, tipo_documento: '32' }, this.auth.headers()).subscribe({
+      next: (d) => { this.fiscalDoc=d; this.fiscalLoading=false; },
+      error: (e) => { this.fiscalLoading=false; this.fiscalError = e?.error?.detail || e?.error?.sale?.[0] || 'No se pudo generar e-CF.'; }
+    });
+  }
+  sendFiscal() {
+    if (this.fiscalLoading || !this.fiscalDoc) return;
+    this.fiscalLoading=true; this.fiscalError='';
+    this.http.post<any>(`${this.apiBase}/fiscal-documents/${this.fiscalDoc.id}/send/`, {}, this.auth.headers()).subscribe({
+      next: (d) => { this.fiscalDoc=d; this.fiscalLoading=false; },
+      error: (e) => { this.fiscalLoading=false; this.fiscalError = e?.error?.detail || 'No se pudo enviar e-CF.'; }
+    });
+  }
+  refreshFiscal() {
+    if (this.fiscalLoading || !this.fiscalDoc) return;
+    this.fiscalLoading=true; this.fiscalError='';
+    this.http.post<any>(`${this.apiBase}/fiscal-documents/${this.fiscalDoc.id}/refresh/`, {}, this.auth.headers()).subscribe({
+      next: (d) => { this.fiscalDoc=d; this.fiscalLoading=false; },
+      error: (e) => { this.fiscalLoading=false; this.fiscalError = e?.error?.detail || 'No se pudo consultar estado.'; }
     });
   }
 }

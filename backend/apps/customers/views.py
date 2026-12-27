@@ -104,6 +104,9 @@ class CustomerViewSet(viewsets.ModelViewSet):
                     raise ValidationError({'cash_session': 'Sesión inválida.'})
                 if session.status != CashSession.STATUS_OPEN:
                     raise ValidationError({'cash_session': 'La sesión de caja no está abierta.'})
+                if not request.user.is_superuser:
+                    from apps.core.permissions import enforce_branch_scope
+                    enforce_branch_scope(request.user, customer.company_id, session.branch_id)
                 CashMovement.objects.create(
                     company=customer.company, branch=session.branch, session=session,
                     movement_type=CashMovement.TYPE_IN, amount=amount,

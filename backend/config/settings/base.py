@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "apps.identity",
     "apps.audit",
     "apps.sync",
+    "apps.fiscal",
     "apps.catalog",
     "apps.cash",
     "apps.inventory",

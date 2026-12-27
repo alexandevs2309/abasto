@@ -183,6 +183,8 @@ export class CustomersPage {
     this.payError=''; this.payNotice='';
     const amount = Number(this.payAmount);
     if(!(amount>0)){ this.payError='Monto inválido.'; return; }
+    const bal = Number(this.selected.balance || 0);
+    if(amount > bal + 0.0001){ this.payError = `El monto no puede ser mayor al saldo pendiente (RD$ ${bal.toFixed(2)}).`; return; }
     this.paying=true;
     this.http.post<any>(`${this.apiBase}/customers/payments/`, {
       customer: this.selected.id, amount: this.payAmount, note: this.payNote, reference_type:'PAYMENT', reference_id:'', idempotency_key: crypto.randomUUID()
