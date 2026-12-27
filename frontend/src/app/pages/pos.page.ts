@@ -261,16 +261,24 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
             <div class="pos-total-meta"><span>Artículos: <strong>{{cartItemCount()}}</strong></span><span>Pagado: <strong>RD$ {{paid() | number:'1.2-2'}}</strong></span></div>
           </div>
 
-          <div class="grid grid-2 gap-12">
-            <div class="field" style="margin:0;"><label class="label">Efectivo</label><input class="input" type="number" min="0" [(ngModel)]="cashPay"></div>
+          <div *ngIf="+creditPay<=0" class="grid grid-2 gap-12">
+            <div class="field" style="margin:0;"><label class="label">Efectivo recibido</label><input class="input" type="number" min="0" [(ngModel)]="cashPay"></div>
             <div class="field" style="margin:0;display:flex;align-items:end;">
-              <button class="btn btn-ghost btn-sm" type="button" (click)="showMorePay=!showMorePay">{{showMorePay ? 'Ocultar otras formas' : 'Tarjeta / transferencia / fiado'}}</button>
+              <button class="btn btn-ghost btn-sm" type="button" (click)="showMorePay=!showMorePay">{{showMorePay ? 'Ocultar otras formas' : 'Tarjeta / transferencia'}}</button>
             </div>
             <ng-container *ngIf="showMorePay">
               <div class="field" style="margin:0;"><label class="label">Tarjeta</label><input class="input" type="number" min="0" [(ngModel)]="cardPay"></div>
               <div class="field" style="margin:0;"><label class="label">Transferencia</label><input class="input" type="number" min="0" [(ngModel)]="transferPay"></div>
-              <div class="field" style="margin:0;"><label class="label">Crédito (fiado)</label><input class="input" type="number" min="0" [(ngModel)]="creditPay"></div>
             </ng-container>
+          </div>
+
+          <div *ngIf="+creditPay>0" class="alert alert-warn" style="margin-bottom:10px;">
+            <div style="font-weight:800;">Venta FIADA (a crédito)</div>
+            <div style="font-size:12px;margin-top:4px;">No se cobrará efectivo ahora. Se registrará como deuda del cliente.</div>
+          </div>
+          <div class="field" *ngIf="+creditPay>0" style="margin:0 0 10px 0;">
+            <label class="label">Monto fiado</label>
+            <input class="input" type="number" min="0" [(ngModel)]="creditPay">
           </div>
 
           <div class="field" style="margin-top:12px;" *ngIf="showMorePay || creditPay>0">
@@ -284,16 +292,24 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
           </div>
 
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-            <button class="btn btn-secondary btn-sm" type="button" (click)="setExactCash()">Monto exacto</button>
-            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(100)">+100</button>
-            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(200)">+200</button>
-            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(500)">+500</button>
-            <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(1000)">+1000</button>
-            <button class="btn btn-ghost btn-sm" type="button" (click)="setFiado()">Fiado completo</button>
+            <ng-container *ngIf="+creditPay<=0">
+              <button class="btn btn-secondary btn-sm" type="button" (click)="setExactCash()">Monto exacto</button>
+              <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(100)">+100</button>
+              <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(200)">+200</button>
+              <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(500)">+500</button>
+              <button class="btn btn-ghost btn-sm" type="button" (click)="addQuickCash(1000)">+1000</button>
+              <button class="btn btn-ghost btn-sm" type="button" (click)="setFiado()">Fiado completo</button>
+            </ng-container>
+            <ng-container *ngIf="+creditPay>0">
+              <button class="btn btn-secondary btn-sm" type="button" (click)="setExactCash()">Volver a efectivo</button>
+            </ng-container>
             <button class="btn btn-ghost btn-sm" type="button" (click)="cashPay=0;cardPay=0;transferPay=0;creditPay=0;selectedCustomerId=''">Limpiar</button>
           </div>
-          <div class="pos-change-box" [class.positive]="change()>=0" style="margin-top:10px;">
+          <div class="pos-change-box" [class.positive]="change()>=0" style="margin-top:10px;" *ngIf="+creditPay<=0">
             <span>Cambio</span><strong>RD$ {{ change() | number:'1.2-2' }}</strong>
+          </div>
+          <div class="alert alert-info" style="margin-top:10px;" *ngIf="+creditPay>0">
+            <span>Se quedará debiendo: <strong>RD$ {{(+creditPay) | number:'1.2-2'}}</strong></span>
           </div>
 
           <div *ngIf="error" class="alert alert-error" style="margin-top:10px;">{{error}}</div>
@@ -341,6 +357,29 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
       </div>
     </div>
 
+
+    <div class="modal-backdrop" *ngIf="showCreditLimitModal" (click)="closeCreditLimitModal()">
+      <div class="modal" style="max-width:520px;" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3 class="modal-title">Límite de fiado excedido</h3>
+          <button class="btn btn-ghost btn-sm" (click)="closeCreditLimitModal()">Cerrar</button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-warn" style="margin-bottom:12px;">{{creditLimitError}}</div>
+          <p class="muted" style="font-size:13px;margin-bottom:12px;">Puedes aumentar el límite de este cliente o cancelar la venta fiada.</p>
+          <div class="field" *ngIf="creditLimitCustomerId">
+            <label class="label">Nuevo límite (RD$)</label>
+            <input class="input" type="number" min="0" step="0.01" [(ngModel)]="creditLimitValue">
+            <div class="muted" style="font-size:11px;margin-top:4px;">Usa 0 para dejar sin límite.</div>
+          </div>
+        </div>
+        <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+          <button class="btn" (click)="closeCreditLimitModal()">Cancelar</button>
+          <button class="btn btn-secondary" (click)="useCashInstead()">Cobrar en efectivo</button>
+          <button class="btn btn-primary" *ngIf="creditLimitCustomerId" (click)="saveCreditLimitAndRetry()" [disabled]="savingCreditLimit">{{savingCreditLimit ? 'Guardando...' : 'Guardar límite y reintentar'}}</button>
+        </div>
+      </div>
+    </div>
     <div class="mobile-pos-bar">
       <div><div style="font-size:12px;color:var(--text-muted);">Total</div><strong>RD$ {{ total() | number:'1.2-2' }}</strong></div>
       <div style="display:flex;gap:8px;"><button class="btn" (click)="scrollTo('carrito')">Carrito</button><button class="btn btn-primary" (click)="openPayModal()">Cobrar</button></div>
@@ -364,6 +403,7 @@ export class PosPage implements OnInit {
   customers:any[]=[]; selectedCustomerId='';
   showPayModal=false;
   showMorePay=false;
+  creditLimitError=''; showCreditLimitModal=false; creditLimitCustomerId=''; creditLimitValue:any=''; savingCreditLimit=false;
   showRecentSales=false;
   selectedCategory=''; showAllProducts=false; scanQty=1; selectedLineIndex=0;
 
@@ -486,7 +526,7 @@ export class PosPage implements OnInit {
   numpadClear(){ this.cashPay = 0; }
   setExactCash(){ this.cashPay = this.total(); this.cardPay=0; this.transferPay=0; this.creditPay=0; }
   addQuickCash(n:number){ this.cashPay = (+this.cashPay||0) + n; this.cardPay=0; this.transferPay=0; this.creditPay=0; }
-  setFiado(){ this.creditPay = this.total(); this.cashPay=0; this.cardPay=0; this.transferPay=0; this.showMorePay=true; }
+  setFiado(){ this.creditPay = this.total(); this.cashPay=0; this.cardPay=0; this.transferPay=0; this.showMorePay=true; this.error=''; }
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent) {
@@ -551,7 +591,39 @@ export class PosPage implements OnInit {
         // imprimir ticket inmediatamente
         this.router.navigate(['/sales', s.id, 'ticket'], { queryParams: { print: '1' } });
       },
-      error:(e)=>{ this.submitting=false; this.error=this.fmtErr(e); }
+      error:(e)=>{
+        this.submitting=false;
+        const msg = this.fmtErr(e);
+        const raw = e?.error?.customer?.[0] || e?.error?.customer || '';
+        if (String(raw).includes('Límite de crédito excedido') || String(msg).includes('Límite de crédito excedido')) {
+          this.creditLimitError = String(raw || msg);
+          this.creditLimitCustomerId = this.selectedCustomerId;
+          const c = this.customers.find((x:any)=>x.id===this.selectedCustomerId);
+          this.creditLimitValue = c?.credit_limit ?? '';
+          this.showCreditLimitModal = true;
+          this.error = '';
+        } else {
+          this.error = msg;
+        }
+      }
+    });
+  }
+
+  closeCreditLimitModal(){ this.showCreditLimitModal=false; this.creditLimitError=''; this.savingCreditLimit=false; }
+  useCashInstead(){ this.creditPay=0; this.setExactCash(); this.closeCreditLimitModal(); this.error=''; }
+  saveCreditLimitAndRetry(){
+    if(!this.creditLimitCustomerId || this.savingCreditLimit) return;
+    const val = Number(this.creditLimitValue);
+    if(Number.isNaN(val) || val < 0){ this.creditLimitError = 'Límite inválido.'; return; }
+    this.savingCreditLimit=true;
+    this.http.patch<any>(`${this.apiBase}/customers/${this.creditLimitCustomerId}/`, { company: this.auth.companyId(), credit_limit: val }, this.h()).subscribe({
+      next: ()=>{
+        this.savingCreditLimit=false;
+        this.showCreditLimitModal=false;
+        this.loadCustomers();
+        this.confirmSale();
+      },
+      error: (e)=>{ this.savingCreditLimit=false; this.creditLimitError = this.fmtErr(e); }
     });
   }
 

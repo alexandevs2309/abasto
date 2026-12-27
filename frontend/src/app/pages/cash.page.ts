@@ -129,6 +129,15 @@ type CashSession = {
         </div>
       </div>
       <div class="card-body" *ngIf="loading"><div class="skeleton" style="height:120px;"></div></div>
+      <div class="card-body" *ngIf="!loading && openSessionForActiveRegister() as os" style="padding-top:0;">
+        <div class="alert alert-success" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:800;">Caja abierta ahora</div>
+            <div style="font-size:12px;margin-top:4px;">Abierta desde {{os.opened_at | date:'dd/MM/yyyy h:mm a'}} · Fondo RD$ {{(+os.opening_amount)|number:'1.2-2'}}</div>
+          </div>
+          <button class="btn btn-primary btn-sm" (click)="selectSession(os.id)">Ver / cerrar esta caja</button>
+        </div>
+      </div>
       <div class="table-wrap" *ngIf="!loading">
         <table>
           <thead><tr><th>Estado</th><th>Apertura</th><th *ngIf="profile.cashMode!=='simple'">Cierre</th><th class="num">Esperado</th><th class="num">Diferencia</th><th></th></tr></thead>
@@ -165,7 +174,10 @@ type CashSession = {
             <h2 class="card-title">Detalle de caja</h2>
             <p class="card-subtitle">{{selected ? (selected.status==='OPEN' ? 'Caja abierta. Puedes registrar movimientos o cerrarla.' : 'Caja cerrada.') : 'Selecciona una caja de la lista.'}}</p>
           </div>
-          <span *ngIf="selected" class="badge" [class.badge-success]="selected.status==='OPEN'" [class.badge-muted]="selected.status!=='OPEN'">{{selected.status==='OPEN'?'Abierta':'Cerrada'}}</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="btn btn-secondary btn-sm" *ngIf="selected && selected.status==='CLOSED'" (click)="lastCloseResult = selected; printCloseReceipt()">Imprimir cierre</button>
+            <span *ngIf="selected" class="badge" [class.badge-success]="selected.status==='OPEN'" [class.badge-muted]="selected.status!=='OPEN'">{{selected.status==='OPEN'?'Abierta':'Cerrada'}}</span>
+          </div>
         </div>
         <div class="card-body" *ngIf="!selected">
           <div class="empty-state" style="padding:24px 8px;">
@@ -360,11 +372,14 @@ export class CashPage implements OnInit {
 
   confirmCloseOpen=false;
   lastCloseResult:any=null;
+  lastCloseSummary:any=null;
+  lastCloseMovements:any[]=[];
+  lastCloseMovementsSessionId='';
     useDenominations=false;
   // open cash (turno)
   showOpenPanel=false;
   openingCash=false;
-  openAmount: any = 0;
+  openAmount: any = null;
   openError='';
   openNotice='';
   showAllRegisters=false;
@@ -407,7 +422,8 @@ export class CashPage implements OnInit {
       this.showOpenPanel = false;
       return;
     }
-    const amount = Number(this.openAmount ?? 0);
+    if (this.openAmount === null || this.openAmount === '' || this.openAmount === undefined) { this.openError = 'Indica el fondo inicial (puede ser 0).'; return; }
+    const amount = Number(this.openAmount);
     if (Number.isNaN(amount) || amount < 0) { this.openError = 'Monto inicial inválido.'; return; }
     this.openingCash = true; this.openError=''; this.openNotice='';
     this.http.post<any>(`${this.apiBase}/cash-sessions/open/`, { cash_register, opening_amount: amount }, this.h()).subscribe({
@@ -472,25 +488,42 @@ export class CashPage implements OnInit {
   }
 
   printCloseReceipt() {
-    const r = this.lastCloseResult;
+    const r = this.lastCloseResult || this.selected;
     if (!r) return;
     const company = this.auth.me()?.memberships.find((m:any)=>m.company_id===this.auth.companyId())?.company_name || 'ABASTO';
+    const cashier = this.auth.me()?.user?.username || '';
+    const summary = (this.lastCloseSummary && this.lastCloseSummary.session_id === r.id) ? this.lastCloseSummary : (this.summary?.session_id === r.id ? this.summary : null);
+    const moves = (this.lastCloseMovements && this.lastCloseMovementsSessionId === r.id) ? this.lastCloseMovements : (this.selected?.id === r.id ? this.movements : []);
+    const money = (n:any)=> 'RD$ ' + Number(n||0).toFixed(2);
+    const esc = (s:any)=> String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const rows = (moves||[]).map((m:any)=>`<div class='r'><span>${esc(m.movement_type)} ${esc((m.reason||'').slice(0,24))}</span><span>${money(m.amount)}</span></div>`).join('');
+    const bd = summary?.breakdown;
     const html = `<!doctype html><html><head><meta charset='utf-8'><title>Cierre de caja</title>
-      <style>body{font-family:ui-monospace,monospace;font-size:12px;padding:10px;width:80mm} .c{text-align:center} .r{display:flex;justify-content:space-between;gap:8px;margin:3px 0} hr{border:none;border-top:1px dashed #999;margin:8px 0} .t{font-weight:800}</style>
+      <style>body{font-family:ui-monospace,monospace;font-size:12px;padding:10px;width:80mm} .c{text-align:center} .r{display:flex;justify-content:space-between;gap:8px;margin:3px 0} hr{border:none;border-top:1px dashed #999;margin:8px 0} .t{font-weight:800} .s{font-size:11px}</style>
       </head><body>
-      <div class='c t'>${company}</div>
+      <div class='c t'>${esc(company)}</div>
       <div class='c'>Comprobante de cierre de caja</div>
       <hr/>
       <div class='r'><span>Fecha:</span><span>${new Date().toLocaleString()}</span></div>
-      <div class='r'><span>Sesión:</span><span>${r.id || ''}</span></div>
+      <div class='r'><span>Cajero:</span><span>${esc(cashier)}</span></div>
+      <div class='r'><span>Caja:</span><span>${esc(this.auth.cashRegisterName() || 'Caja')}</span></div>
       <hr/>
-      <div class='r'><span>Esperado:</span><span>RD$ ${Number(r.expected_amount||0).toFixed(2)}</span></div>
-      <div class='r'><span>Contado:</span><span>RD$ ${Number(r.counted_amount||0).toFixed(2)}</span></div>
-      <div class='r t'><span>Diferencia:</span><span>RD$ ${Number(r.difference_amount||0).toFixed(2)}</span></div>
+      <div class='r'><span>Fondo inicial:</span><span>${money(r.opening_amount)}</span></div>
+      ${bd ? `<div class='r'><span>Ventas efectivo:</span><span>${money(bd.sales_cash_in)}</span></div>
+      <div class='r'><span>Cobros clientes:</span><span>${money(bd.customer_payments_in)}</span></div>
+      <div class='r'><span>Entradas manuales:</span><span>${money(bd.manual_in)}</span></div>
+      <div class='r'><span>Gastos:</span><span>${money(bd.expenses_out)}</span></div>
+      <div class='r'><span>Pagos prov.:</span><span>${money(bd.supplier_payments_out)}</span></div>
+      <div class='r'><span>Salidas manuales:</span><span>${money(bd.manual_out)}</span></div>` : ''}
       <hr/>
-      <div class='c'>${Number(r.difference_amount||0)===0 ? 'Caja cuadrada' : (Number(r.difference_amount||0)>0 ? 'Sobra dinero' : 'Falta dinero')}</div>
+      <div class='r'><span>Esperado:</span><span>${money(r.expected_amount)}</span></div>
+      <div class='r'><span>Contado:</span><span>${money(r.counted_amount)}</span></div>
+      <div class='r t'><span>Diferencia:</span><span>${money(r.difference_amount)}</span></div>
+      <hr/>
+      <div class='c t'>${Number(r.difference_amount||0)===0 ? 'CAJA CUADRADA' : (Number(r.difference_amount||0)>0 ? 'SOBRA DINERO' : 'FALTA DINERO')}</div>
+      ${rows ? `<hr/><div class='c t s'>MOVIMIENTOS</div>${rows}` : ''}
       <script>window.print();</script></body></html>`;
-    const w = window.open('', '_blank', 'width=400,height=600');
+    const w = window.open('', '_blank', 'width=420,height=700');
     if (!w) return;
     w.document.write(html); w.document.close();
   }
@@ -583,6 +616,9 @@ export class CashPage implements OnInit {
         }
         this.confirmCloseOpen = false;
         this.lastCloseResult = s;
+        this.lastCloseSummary = this.summary;
+        this.lastCloseMovements = [...this.movements];
+        this.lastCloseMovementsSessionId = s.id;
         this.closeNotice = 'Caja cerrada correctamente.';
         this.notice = `Cierre completado. Diferencia: RD$ ${Number(s.difference_amount ?? 0).toFixed(2)}`;
         this.toast.success('Caja cerrada correctamente.');

@@ -105,13 +105,13 @@ type Customer = { id:string; name:string; phone:string; address:string; credit_l
         <div class="modal-body">
           <div id="abono-receipt" style="font-family:ui-monospace,monospace;font-size:12px;color:#111;background:#fff;padding:12px;border:1px dashed #ccc;">
             <div style="text-align:center;font-weight:800;font-size:15px;">{{lastPaymentReceipt.business}}</div>
-            <div style="text-align:center;color:#555;">Comprobante de abono</div>
+            <div style="text-align:center;color:#555;">{{lastPaymentReceipt.type || 'ABONO'}}</div>
             <hr style="border:none;border-top:1px dashed #999;margin:8px 0;">
             <div style="display:flex;justify-content:space-between;"><span>Fecha:</span><span>{{lastPaymentReceipt.date | date:'short'}}</span></div>
             <div style="display:flex;justify-content:space-between;"><span>Cliente:</span><strong>{{lastPaymentReceipt.customer_name}}</strong></div>
             <hr style="border:none;border-top:1px dashed #999;margin:8px 0;">
             <div style="display:flex;justify-content:space-between;"><span>Saldo anterior:</span><span>RD$ {{lastPaymentReceipt.balance_before | number:'1.2-2'}}</span></div>
-            <div style="display:flex;justify-content:space-between;font-weight:800;font-size:14px;"><span>Abono:</span><span>RD$ {{lastPaymentReceipt.amount | number:'1.2-2'}}</span></div>
+            <div style="display:flex;justify-content:space-between;font-weight:800;font-size:14px;"><span>{{lastPaymentReceipt.type || 'Abono'}}:</span><span>RD$ {{lastPaymentReceipt.amount | number:'1.2-2'}}</span></div>
             <div style="display:flex;justify-content:space-between;"><span>Saldo restante:</span><span>RD$ {{lastPaymentReceipt.balance_after | number:'1.2-2'}}</span></div>
             <div *ngIf="lastPaymentReceipt.note" style="margin-top:8px;color:#555;">Nota: {{lastPaymentReceipt.note}}</div>
             <hr style="border:none;border-top:1px dashed #999;margin:8px 0;">
@@ -188,8 +188,10 @@ export class CustomersPage {
       customer: this.selected.id, amount: this.payAmount, note: this.payNote, reference_type:'PAYMENT', reference_id:'', idempotency_key: crypto.randomUUID()
     }, this.h()).subscribe({
       next:(entry)=>{ 
-        this.paying=false; this.payNotice='Abono registrado.'; 
+        this.paying=false;
         const prevBalance = Number(this.selected?.balance || 0);
+        const isFull = prevBalance > 0 && Math.abs(prevBalance - amount) < 0.0001;
+        this.payNotice = isFull ? 'Pago completo registrado. Comprobante listo.' : 'Abono registrado. Comprobante listo.';
         this.lastPaymentReceipt = {
           customer_name: this.selected?.name || '',
           amount: amount,
@@ -199,7 +201,9 @@ export class CustomersPage {
           balance_before: prevBalance,
           balance_after: Math.max(0, prevBalance - amount),
           business: this.companyName(),
+          type: isFull ? 'PAGO COMPLETO' : 'ABONO',
         };
+        this.showReceipt = true;
         this.payAmount=''; this.payNote=''; this.load(); this.select(this.selected!); 
       },
       error:(e)=>{ this.paying=false; const d=e?.error; this.payError = d?.amount?.[0] || d?.detail || 'No se pudo registrar el abono.'; }
