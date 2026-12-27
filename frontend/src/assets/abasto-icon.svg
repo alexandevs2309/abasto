@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Abasto icon">
+  <defs>
+    <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22B07A"/>
+      <stop offset="100%" stop-color="#0B6B52"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F4C66A"/>
+      <stop offset="100%" stop-color="#E39A2D"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="64" fill="#F3FAF7"/>
+  <g transform="translate(4 24)">
+    <path d="M72 62C72 28 95 8 124 8C153 8 176 28 176 62" fill="none" stroke="#0B6B52" stroke-width="12" stroke-linecap="round"/>
+    <path d="M86 62C86 38 102 24 124 24C146 24 162 38 162 62" fill="none" stroke="#7FD7B8" stroke-width="4" stroke-linecap="round"/>
+    <path d="M34 58H214C228 58 238 70 236 84L226 162C223 180 206 194 186 194H62C42 194 25 180 22 162L12 84C10 70 20 58 34 58Z" fill="url(#g1)"/>
+    <path d="M28 80H220" stroke="rgba(255,255,255,.28)" stroke-width="5"/>
+    <rect x="74" y="96" width="100" height="74" rx="10" fill="#F8FFFC" opacity="0.97"/>
+    <path d="M92 114h44" stroke="#CFE8DD" stroke-width="6" stroke-linecap="round"/>
+    <path d="M92 128h28" stroke="#DCEFE7" stroke-width="6" stroke-linecap="round"/>
+    <path d="M102 148l12 12 28-32" fill="none" stroke="url(#g2)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="198" cy="42" r="8" fill="#F4C66A"/>
+  </g>
+</svg>

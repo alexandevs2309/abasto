@@ -24,14 +24,16 @@ class CashMovementSerializer(serializers.ModelSerializer):
 
 
 class CashSessionSerializer(serializers.ModelSerializer):
+    opened_by_name = serializers.CharField(source='opened_by.username', read_only=True, default='')
+    closed_by_name = serializers.CharField(source='closed_by.username', read_only=True, default='')
     class Meta:
         model = CashSession
         fields = [
-            'id', 'company', 'branch', 'cash_register', 'opened_by', 'closed_by', 'status',
+            'id', 'company', 'branch', 'cash_register', 'opened_by', 'opened_by_name', 'closed_by', 'closed_by_name', 'status',
             'opening_amount', 'expected_amount', 'counted_amount', 'difference_amount',
             'opened_at', 'closed_at', 'note', 'count_breakdown'
         ]
-        read_only_fields = ['id', 'opened_by', 'closed_by', 'status', 'expected_amount', 'counted_amount', 'difference_amount', 'opened_at', 'closed_at', 'count_breakdown']
+        read_only_fields = ['id', 'opened_by', 'opened_by_name', 'closed_by', 'closed_by_name', 'status', 'expected_amount', 'counted_amount', 'difference_amount', 'opened_at', 'closed_at', 'count_breakdown']
 
 
 class OpenCashSessionSerializer(serializers.Serializer):

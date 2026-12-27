@@ -17,10 +17,10 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
     <div class="sidebar-overlay" *ngIf="mobileNavOpen" (click)="mobileNavOpen=false"></div>
     <aside class="sidebar" [class.open]="mobileNavOpen" [class.collapsed]="sidebarCollapsed">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5-8 4.5-8-4.5Z" fill="rgba(255,255,255,.95)"/><path d="M4 7.5v9L12 21l8-4.5v-9" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/><path d="m8 9.7 8 4.5" stroke="#0f6a4f" stroke-width="1.2"/></svg>
+        <div class="brand-logo" aria-hidden="true" style="background:transparent;box-shadow:none;padding:0;overflow:hidden;">
+          <img src="assets/abasto-icon.svg" alt="Abasto" style="width:38px;height:38px;display:block;">
         </div>
-        <div class="brand-name" *ngIf="!sidebarCollapsed">
+        <div class="brand-name" *ngIf="!sidebarCollapsed || mobileNavOpen">
           <div class="brand-mark">ABASTO</div>
           <div class="brand-sub">Sistema comercial</div>
         </div>
@@ -31,7 +31,7 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
 
       <nav class="nav" (click)="closeMobile()">
         <ng-container *ngFor="let section of sections">
-          <div class="nav-section" *ngIf="section.items.length && !sidebarCollapsed">{{section.label}}</div>
+          <div class="nav-section" *ngIf="section.items.length && (!sidebarCollapsed || mobileNavOpen)">{{section.label}}</div>
           <a class="nav-item" *ngFor="let item of section.items" [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="item.path==='/reports' ? exactMatch : defaultMatch">
             <span class="nav-icon" aria-hidden="true">
               <svg *ngIf="item.icon==='home'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.8V21h13V9.8"/></svg>
@@ -53,17 +53,17 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
               <svg *ngIf="item.icon==='register'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M8 7V5h8v2M8 12h3"/></svg>
               <svg *ngIf="item.icon==='category'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg>
             </span>
-            <span class="nav-label" *ngIf="!sidebarCollapsed">{{item.label}}</span>
+            <span class="nav-label" *ngIf="!sidebarCollapsed || mobileNavOpen">{{item.label}}</span>
           </a>
         </ng-container>
       </nav>
 
       <div class="sidebar-foot">
-        <div class="sidebar-foot-main" *ngIf="!sidebarCollapsed">
+        <div class="sidebar-foot-main" *ngIf="!sidebarCollapsed || mobileNavOpen">
           <span class="sidebar-foot-app">ABASTO</span>
           <span class="sidebar-foot-meta">{{profile.label}}</span>
         </div>
-        <div class="sidebar-foot-ver" *ngIf="!sidebarCollapsed">v0.1</div>
+        <div class="sidebar-foot-ver" *ngIf="!sidebarCollapsed || mobileNavOpen">v0.1</div>
       </div>
     </aside>
 
@@ -89,7 +89,6 @@ type NavEntry = { path:string; label:string; icon:string; capability?:string };
             <span class="context-dot"></span>
             <strong>{{companyName()}}</strong>
           </span>
-          <span class="context-pill hide-mobile" *ngIf="roleName()"><span class="muted">Rol</span> <strong>{{roleName()}}</strong></span>
           <button class="btn btn-ghost btn-sm theme-toggle" type="button" (click)="toggleTheme()" [attr.aria-label]="'Cambiar a tema ' + (theme==='dark' ? 'claro':'oscuro')" title="Cambiar apariencia">
             <svg *ngIf="theme!=='dark'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 1 0 9.8 9.8Z"/></svg>
             <svg *ngIf="theme==='dark'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2.5 12H5M19 12h2.5M4.2 19.8 6 18M18 6l1.8-1.8"/></svg>

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../services/auth.service';
+import { ToastService } from '../ui/toast.service';
 
 type Customer = { id:string; name:string; phone:string; address:string; credit_limit:string; is_active:boolean; balance?:string };
 
@@ -129,6 +130,7 @@ type Customer = { id:string; name:string; phone:string; address:string; credit_l
 export class CustomersPage {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
   private readonly apiBase = this.auth.apiBase;
   customers: Customer[] = [];
   ledger: any[] = [];
@@ -167,7 +169,7 @@ export class CustomersPage {
       ? this.http.patch<any>(`${this.apiBase}/customers/${this.editingId}/`, payload, this.h())
       : this.http.post<any>(`${this.apiBase}/customers/`, payload, this.h());
     req.subscribe({
-      next:()=>{ this.saving=false; this.notice='Cliente guardado.'; this.reset(); this.load(); },
+      next:()=>{ this.saving=false; this.toast.success('Cliente guardado.'); this.notice=''; this.reset(); this.load(); },
       error:(e)=>{ this.saving=false; this.error=e?.error?.detail || 'No se pudo guardar.'; }
     });
   }
@@ -193,7 +195,9 @@ export class CustomersPage {
         this.paying=false;
         const prevBalance = Number(this.selected?.balance || 0);
         const isFull = prevBalance > 0 && Math.abs(prevBalance - amount) < 0.0001;
-        this.payNotice = isFull ? 'Pago completo registrado. Comprobante listo.' : 'Abono registrado. Comprobante listo.';
+        const msg = isFull ? 'Pago completo registrado.' : 'Abono registrado.';
+        this.toast.success(msg + ' Comprobante listo.');
+        this.payNotice = '';
         this.lastPaymentReceipt = {
           customer_name: this.selected?.name || '',
           amount: amount,

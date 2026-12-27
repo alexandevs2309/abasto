@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { ToastService } from '../ui/toast.service';
 import { getBusinessProfile } from '../services/business-profile';
 
 type Product = { id: string; name: string; sku: string; barcode: string; price: string; stock_qty: string; company: string; category_name?: string; image?: string | null; };
@@ -22,7 +23,7 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
         <p class="page-sub" style="margin-top:4px;">Busca productos, arma el carrito y cobra.</p>
       </div>
       <div class="pos-topbar-meta">
-        <span class="badge" [class.badge-success]="cashSessionId" [class.badge-danger]="!cashSessionId">{{cashSessionId ? 'Caja abierta' : 'Caja cerrada'}}</span>
+        <span class="badge" [class.badge-success]="cashSessionId" [class.badge-danger]="!cashSessionId">{{cashSessionId ? ('Caja abierta' + (cashSessionInfo?.opened_by_name ? ' · ' + cashSessionInfo.opened_by_name : '') + (cashSessionInfo?.opened_at ? ' · ' + (cashSessionInfo.opened_at | date:'dd/MM/yyyy h:mm a') : '')) : 'Caja cerrada'}}</span>
         
         <span class="context-pill" *ngIf="branchName"><span class="muted">Sucursal</span> <strong>{{branchName}}</strong></span>
         <span class="context-pill" *ngIf="terminalName"><span class="muted">Terminal</span> <strong>{{terminalName}}</strong></span>
@@ -215,7 +216,7 @@ type Sale = { id: string; sale_number: string; status: string; total: string; cr
           <div class="card-body" style="padding:8px 12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--text-muted);">
             <span>Líneas: <strong>{{cart.length}}</strong></span>
             <span>Artículos: <strong>{{cartItemCount()}}</strong></span>
-            <span>Caja: <strong>{{cashSessionId ? 'Abierta' : 'Cerrada'}}</strong></span>
+            <span>Caja: <strong>{{cashSessionId ? ('Abierta' + (cashSessionInfo?.opened_by_name ? ' por ' + cashSessionInfo.opened_by_name : '')) : 'Cerrada'}}</strong></span>
           </div>
         </div>
       </div>
@@ -394,9 +395,11 @@ export class PosPage implements OnInit {
   auth = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
+  private toast = inject(ToastService);
   apiBase = this.auth.apiBase;
   error=''; notice='';
   terminalId=''; cashRegisterId=''; cashSessionId='';
+  cashSessionInfo:any=null;
   terminalName=''; cashRegisterName=''; branchName='';
   openingAmount=1000; countedAmount=0; search=''; products:Product[]=[]; topSold:Product[]=[]; cart:CartLine[]=[]; sales:Sale[]=[]; selectedSale:any=null;
   cashPay=0; cardPay=0; transferPay=0; creditPay=0; submitting=false; loadingCash=false; lastSale:any=null;
@@ -405,7 +408,7 @@ export class PosPage implements OnInit {
   showMorePay=false;
   creditLimitError=''; showCreditLimitModal=false; creditLimitCustomerId=''; creditLimitValue:any=''; savingCreditLimit=false;
   showRecentSales=false;
-  selectedCategory=''; showAllProducts=false; scanQty=1; selectedLineIndex=0;
+  selectedCategory=''; showAllProducts=true; scanQty=1; selectedLineIndex=0;
 
   get profile() { return getBusinessProfile(this.auth.businessType()); }
   selectedCustomerBalance() {
@@ -431,6 +434,7 @@ export class PosPage implements OnInit {
     this.terminalId = this.auth.terminalId();
     this.cashRegisterId = this.auth.cashRegisterId();
     this.cashSessionId = this.auth.cashSessionId();
+    this.loadCashSessionInfo();
     this.terminalName = this.auth.terminalName();
     this.cashRegisterName = this.auth.cashRegisterName();
     const m = this.auth.me()?.memberships.find(x => x.company_id === this.auth.companyId());
@@ -448,6 +452,13 @@ export class PosPage implements OnInit {
   logout() { this.auth.logout(); this.router.navigateByUrl('/login'); }
   bootstrap() { if (this.auth.companyId()) { this.loadProducts(); this.loadTopSold(); this.loadSales(); this.loadCustomers(); } }
 
+  loadCashSessionInfo() {
+    if (!this.cashSessionId) { this.cashSessionInfo = null; return; }
+    this.http.get<any>(`${this.apiBase}/cash-sessions/${this.cashSessionId}/`, this.h()).subscribe({
+      next: (s) => { this.cashSessionInfo = s; },
+      error: () => { this.cashSessionInfo = null; }
+    });
+  }
   loadCustomers() {
     if (!this.auth.companyId()) return;
     this.http.get<any>(`${this.apiBase}/customers/?page_size=200`, this.h()).subscribe({
@@ -502,10 +513,9 @@ export class PosPage implements OnInit {
   visibleProducts(): Product[] {
     let list = this.filteredProductsList();
     if (this.profile.posLayout==='counter' && !this.showAllProducts && !this.search && !this.selectedCategory) {
-      const fav = this.topSold.length ? this.topSold : list;
-      return fav.slice(0, 6);
+      return list;
     }
-    return list.slice(0, this.showAllProducts ? 24 : 12);
+    return this.showAllProducts ? list : list.slice(0, 12);
   }
   applyCategoryFilter() { /* client-side filter over loaded products */ }
   pickCategory(cat: string) { this.selectedCategory = cat; this.applyCategoryFilter(); }
@@ -585,7 +595,7 @@ export class PosPage implements OnInit {
     this.http.post<any>(`${this.apiBase}/sales/confirm/`, payload, this.h()).subscribe({
       next:(s)=>{
         this.submitting=false; this.showPayModal=false; this.lastSale=s;
-        this.notice=`Venta ${s.sale_number} confirmada.`;
+        this.toast.success(`Venta ${s.sale_number} confirmada.`); this.notice='';
         this.cart=[]; this.cashPay=0; this.cardPay=0; this.transferPay=0; this.creditPay=0; this.selectedCustomerId='';
         this.loadProducts(); this.loadSales(); this.loadTopSold();
         // imprimir ticket inmediatamente

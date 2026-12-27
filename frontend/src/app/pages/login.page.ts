@@ -14,7 +14,7 @@ import { AuthService } from '../services/auth.service';
       <form class="login-card" (ngSubmit)="submit()">
         <div class="login-brand">
           <div class="login-brand-mark">
-            <div class="brand-logo">A</div>
+            <img src="assets/abasto-icon.svg" alt="Abasto" style="width:72px;height:72px;flex-shrink:0;">
             <div>
               <h1>ABASTO</h1>
               <p>Sistema de gestión comercial</p>

@@ -117,6 +117,39 @@ fn sync_has_device_token(manager: tauri::State<'_, SyncManager>, device_id: Stri
     manager.has_device_token(&device_id)
 }
 
+#[tauri::command]
+fn list_printers() -> Result<Vec<String>, String> {
+    let output = Command::new("lpstat")
+        .arg("-a")
+        .output()
+        .map_err(|e| format!("No se pudo listar impresoras: {e}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let printers = stdout
+        .lines()
+        .filter_map(|l| l.split_whitespace().next().map(|s| s.to_string()))
+        .collect::<Vec<_>>();
+    Ok(printers)
+}
+
+#[tauri::command]
+fn print_raw(printer_name: String, text: String) -> Result<bool, String> {
+    let mut cmd = Command::new("lp");
+    cmd.arg("-d").arg(&printer_name).arg("-o").arg("raw");
+    let mut child = cmd
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("No se pudo ejecutar lp: {e}"))?;
+    if let Some(stdin) = child.stdin.as_mut() {
+        use std::io::Write;
+        stdin.write_all(text.as_bytes()).map_err(|e| format!("No se pudo enviar a impresora: {e}"))?;
+    }
+    let status = child.wait().map_err(|e| format!("Error imprimiendo: {e}"))?;
+    if !status.success() {
+        return Err("La impresora devolvió error".into());
+    }
+    Ok(true)
+}
+
 fn main() {
     let _backend = spawn_backend();
     let _ = wait_for_port("127.0.0.1", 8000, 20);
@@ -131,7 +164,9 @@ fn main() {
             sync_trigger_now,
             sync_store_device_token,
             sync_clear_device_token,
-            sync_has_device_token
+            sync_has_device_token,
+            list_printers,
+            print_raw
         ])
         .run(tauri::generate_context!())
         .expect("error while running ABASTO desktop");

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1FA67A"/>
+      <stop offset="100%" stop-color="#0E6A4F"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="120" fill="#F6FBF8"/>
+  <g transform="translate(96 92)">
+    <path d="M160 0L320 92v156c0 58-71 106-160 132C71 354 0 306 0 248V92L160 0Z" fill="url(#g)"/>
+    <path d="M160 52 52 114v126c0 38 48 74 108 94 60-20 108-56 108-94V114L160 52Z" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="10"/>
+    <path d="M108 188c20 18 38 34 52 56 28-48 60-84 106-116" fill="none" stroke="#F7FFFB" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M124 116h72c10 0 18 8 18 18v18H106v-18c0-10 8-18 18-18Z" fill="#EAF8F1" opacity=".95"/>
+    <path d="M106 152h108l-10 74c-2 14-14 24-28 24h-32c-14 0-26-10-28-24l-10-74Z" fill="#F7FFFB"/>
+  </g>
+  <text x="256" y="438" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="64" fill="#163A2F">ABASTO</text>
+</svg>

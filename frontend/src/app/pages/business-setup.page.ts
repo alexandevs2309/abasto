@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../services/auth.service';
+import { ToastService } from '../ui/toast.service';
 
 type Profile = { id:'colmado'|'minimarket'|'supermarket'; name:string; desc:string; points:string[]; icon:string; };
 
@@ -138,6 +139,7 @@ type Profile = { id:'colmado'|'minimarket'|'supermarket'; name:string; desc:stri
 })
 export class BusinessSetupPage {
   auth = inject(AuthService);
+  private toast = inject(ToastService);
   private http = inject(HttpClient);
   private router = inject(Router);
   apiBase = this.auth.apiBase;
@@ -203,7 +205,7 @@ export class BusinessSetupPage {
     if (!company || this.fiscalSaving) return;
     this.fiscalSaving=true; this.fiscalError=''; this.fiscalNotice='';
     this.http.put<any>(`${this.apiBase}/fiscal/config/`, { ...this.fiscal, company }, this.h()).subscribe({
-      next: (c) => { this.fiscal = { ...this.fiscal, ...c }; this.fiscalSaving=false; this.fiscalNotice='Configuración fiscal guardada.'; },
+      next: (c) => { this.fiscal = { ...this.fiscal, ...c }; this.fiscalSaving=false; this.toast.success('Configuración fiscal guardada.'); this.fiscalNotice=''; },
       error: (e) => { this.fiscalSaving=false; this.fiscalError = e?.error?.detail || 'No se pudo guardar configuración fiscal.'; }
     });
   }
@@ -213,7 +215,7 @@ export class BusinessSetupPage {
     this.saving=true; this.error=''; this.notice='';
     this.http.post<any>(`${this.apiBase}/companies/`, { name: this.name.trim(), business_type: this.selected }, this.h()).subscribe({
       next: () => {
-        this.saving=false; this.notice='Negocio creado. Preparando tu caja...';
+        this.saving=false; this.toast.success('Negocio creado. Preparando tu caja...'); this.notice='';
         this.auth.loadMe().subscribe({
           next: () => { this.router.navigateByUrl('/cash?open=1'); },
           error: () => { this.router.navigateByUrl('/cash?open=1'); }

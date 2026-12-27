@@ -90,7 +90,7 @@ type CashSession = {
     <div class="card-body" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;">
       <div>
         <div style="font-weight:900;font-size:20px;color:var(--success);">Caja abierta</div>
-        <div class="muted" style="font-size:13px;margin-top:4px;">Abierta desde {{os.opened_at | date:'dd/MM/yyyy h:mm a'}} · Fondo RD$ {{(+os.opening_amount)|number:'1.2-2'}}</div>
+        <div class="muted" style="font-size:13px;margin-top:4px;">Abierta por <strong>{{os.opened_by_name || 'usuario'}}</strong> · {{os.opened_at | date:'dd/MM/yyyy h:mm a'}} · Fondo RD$ {{(+os.opening_amount)|number:'1.2-2'}}</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn btn-primary" routerLink="/pos">Ir a vender</a>
@@ -431,9 +431,8 @@ export class CashPage implements OnInit {
       next: (s) => {
         this.openingCash=false;
         this.auth.setOperationalContext({ cashSessionId: s.id });
-        this.openNotice='Caja abierta correctamente.';
-        this.notice='Caja abierta correctamente.';
         this.toast.success('Caja abierta correctamente.');
+        this.openNotice=''; this.notice='';
         this.showOpenPanel=false;
         this.loadSessions();
       },
@@ -503,7 +502,7 @@ export class CashPage implements OnInit {
     const salesTotal = sales.reduce((acc:number,x:any)=> acc + Number(x.total||0), 0);
     const bd = summary?.breakdown;
     const html = `<!doctype html><html><head><meta charset='utf-8'><title>Cierre de caja</title>
-      <style>body{font-family:ui-monospace,monospace;font-size:12px;padding:10px;width:80mm} .c{text-align:center} .r{display:flex;justify-content:space-between;gap:8px;margin:3px 0} hr{border:none;border-top:1px dashed #999;margin:8px 0} .t{font-weight:800} .s{font-size:11px}</style>
+      <style>@page{size:80mm auto;margin:0} body{font-family:ui-monospace,monospace;font-size:12px;padding:10px;width:80mm} .c{text-align:center} .r{display:flex;justify-content:space-between;gap:8px;margin:3px 0} hr{border:none;border-top:1px dashed #999;margin:8px 0} .t{font-weight:800} .s{font-size:11px}</style>
       </head><body>
       <div class='c t'>${esc(company)}</div>
       <div class='c'>Comprobante de cierre de caja</div>
@@ -623,9 +622,8 @@ export class CashPage implements OnInit {
         this.lastCloseMovements = [...this.movements];
         this.lastCloseMovementsSessionId = s.id;
         this.lastCloseSales = [];
-        this.closeNotice = 'Caja cerrada correctamente.';
-        this.notice = `Cierre completado. Diferencia: RD$ ${Number(s.difference_amount ?? 0).toFixed(2)}`;
-        this.toast.success('Caja cerrada correctamente.');
+        this.toast.success(`Caja cerrada. Diferencia: RD$ ${Number(s.difference_amount ?? 0).toFixed(2)}`);
+        this.notice=''; this.closeNotice='';
         this.loadSessions();
         this.selected = s;
         this.loadSummary(s.id);

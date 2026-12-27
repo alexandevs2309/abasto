@@ -118,6 +118,7 @@ type Sale = { id:string; sale_number:string; status:string; total:string; subtot
     .ticket-line{margin:7px 0;}
     .ticket-line-name{font-weight:600;}
     .ticket-notes{margin-top:8px;font-size:11px;color:#444;}
+    @page { size: 80mm auto; margin: 0; }
     @media print {
       :host { display:block; }
       .no-print { display:none !important; }
